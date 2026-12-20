@@ -27,6 +27,8 @@ const MANUAL_STAGE_NOTES = {
   classic:
     '名字老虎機。第一下開始轉動，第二下停在中獎者名字上。連續單抽為一台老虎機、每局抽一位；一次抽完時剩餘名額有幾位就排出幾台，按一下由左到右輪流停下。',
   slot: '員編轉輪，轉輪數 = 員編長度。第一下轉動，第二下由左到右逐碼停下（每停一碼顯示還有幾人符合），全部停下才帶出人名。一次抽完時自動連續轉到抽滿。',
+  'dept-slot':
+    '左右並排「部門轉盤」與「員編轉輪」。第一下同時轉動；第二下先鎖定左邊的中獎部門；第三下右邊員編轉輪由左到右逐碼停下，最後帶出人名。一次抽完時自動連續抽滿。',
   wheel:
     '第一下轉動，第二下減速停止。盤面放上所有可抽人員（每人一格、大小相同）；人數多時字體縮小，多到看不清時只顯示色塊，中獎者另以大字揭曉。一次抽完時自動連續轉到抽滿。',
   pile: '蓋牌洗牌後分成 3～5 堆，由來賓點選牌堆（或按數字鍵、空白鍵隨機）留下一堆，重複分堆直到剩少量牌，再一張張攤開挑選。約 3 輪選出，每局抽一位。',
@@ -189,11 +191,13 @@ createApp({
     )
 
     // --- 計算屬性 ---
-    // 參與人員：每行「ID,顯示名稱」，以 ID 為唯一識別（同名不同人不會互相影響）
+    // 參與人員：每行「員編,部門,姓名」，以員編為唯一識別（同名不同人不會互相影響）
     const parsedParticipants = computed(() => parseParticipants(state.rawParticipants))
     const participantsAll = computed(() => parsedParticipants.value.people)
-    // 老虎機（員編轉輪）需要固定長度、只含英數字的員編；有獎項使用老虎機時才檢查
-    const usesSlot = computed(() => state.prizes.some((p) => p.style === 'slot'))
+    // 老虎機 / 部門老虎機需要固定長度、只含英數字的員編；有獎項使用時才檢查
+    const usesSlot = computed(() =>
+      state.prizes.some((p) => p.style === 'slot' || p.style === 'dept-slot'),
+    )
     const idLength = computed(() => Math.min(5, Math.max(3, Number(state.config.idLength) || 4)))
     const slotIdErrors = computed(() => {
       if (!usesSlot.value) return []
@@ -203,7 +207,7 @@ createApp({
         .filter((p) => !re.test(p.id))
         .map((p) => ({
           lineNo: p.lineNo,
-          text: `${p.id},${p.name}`,
+          text: `${p.id},${p.dept},${p.name}`,
           reason: `老虎機需要 ${L} 碼英數字員編（目前為「${p.id}」）`,
         }))
     })
@@ -277,7 +281,11 @@ createApp({
       return state.results.filter((r) => r.prizeId === activePrize.value.id && !r.voided)
     })
     const currentWinnerPeople = computed(() =>
-      currentWinners.value.map((r) => ({ id: r.winnerId, name: r.winner })),
+      currentWinners.value.map((r) => ({
+        id: r.winnerId,
+        dept: r.winnerDept || '',
+        name: r.winner,
+      })),
     )
 
     function remainingCount(prizeId) {
@@ -398,6 +406,7 @@ createApp({
               prizeId: p.id,
               prizeName: p.name,
               winnerId: person.id,
+              winnerDept: person.dept || '',
               winner: person.name,
               seed: timestamp,
             })
@@ -418,9 +427,11 @@ createApp({
     // 以獎項的實際設定（動畫樣式、名額、抽獎模式）模擬抽獎，結果只存在預覽視窗，不寫入中獎紀錄。
     // 名單：使用已輸入的參與人員（忽略正式中獎紀錄）；尚未輸入或格式有誤時使用示範名單。
     // 示範人員的 ID 長度跟隨「員編長度」設定，老虎機也能預覽
+    const DEMO_DEPTS = ['設計部', '業務部', '行政部', '工程部', '財務部']
     const DEMO_PEOPLE = computed(() =>
       Array.from({ length: 30 }, (_, i) => ({
         id: 'D' + String(i + 1).padStart(idLength.value - 1, '0'),
+        dept: DEMO_DEPTS[i % DEMO_DEPTS.length],
         name: `示範人員 ${String(i + 1).padStart(2, '0')}`,
       })),
     )
@@ -689,6 +700,7 @@ createApp({
           prizeId: r.prizeId,
           prizeName: String(r.prizeName ?? byId.get(r.prizeId).name),
           winnerId: String(r.winnerId),
+          winnerDept: String(r.winnerDept ?? ''),
           winner: String(r.winner ?? ''),
           seed: r.seed ?? '',
           ...(r.voided ? { voided: true, voidedAt: r.voidedAt ?? '' } : {}),
@@ -906,7 +918,7 @@ createApp({
         if (/^[=+\-@]/.test(t)) t = "'" + t
         return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
       }
-      let content = '\ufeff獎項名稱,獎品內容,ID,中獎人員,狀態,抽出時間戳(Timestamp)\n'
+      let content = '\ufeff獎項名稱,獎品內容,員編,部門,中獎人員,狀態,抽出時間戳(Timestamp)\n'
       state.results.forEach((r) => {
         const prize = state.prizes.find((p) => p.id === r.prizeId)
         content +=
@@ -914,6 +926,7 @@ createApp({
             prize?.name ?? r.prizeName,
             prize?.reward || '',
             r.winnerId,
+            r.winnerDept || '',
             r.winner,
             r.voided ? '作廢重抽' : '有效',
             r.seed,

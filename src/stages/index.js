@@ -1,5 +1,6 @@
 import ClassicStage from './ClassicStage.vue'
 import SlotStage from './SlotStage.vue'
+import DeptSlotStage from './DeptSlotStage.vue'
 import WheelStage from './WheelStage.vue'
 import PileStage from './PileStage.vue'
 import FlipStage from './FlipStage.vue'
@@ -12,6 +13,7 @@ import LightsStage from './LightsStage.vue'
 export const STAGES = [
   { key: 'classic', label: '經典跳字', component: ClassicStage },
   { key: 'slot', label: '老虎機', component: SlotStage },
+  { key: 'dept-slot', label: '部門老虎機', component: DeptSlotStage },
   { key: 'wheel', label: '幸運轉盤', component: WheelStage },
   { key: 'pile', label: '選堆', component: PileStage },
   { key: 'elimination', label: '淘汰制', component: EliminationStage },
