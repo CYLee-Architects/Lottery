@@ -12,6 +12,7 @@ import {
 import './style.css'
 import { sample, shuffle } from './lib/random.js'
 import { parseParticipants } from './lib/participants.js'
+import { parsePrizesCSV, buildSamplePrizeCsv } from './lib/prizes.js'
 import { toImageUrl, cssImageUrl } from './lib/image-url.js'
 import { sfx, setSoundEnabled } from './lib/sound.js'
 import { BxIcon } from './lib/icons.js'
@@ -850,6 +851,42 @@ createApp({
       if (state.currentIndex >= state.prizes.length) state.currentIndex = 0
     }
 
+    function downloadPrizeSampleCSV() {
+      download(buildSamplePrizeCsv(), '獎項匯入範例.csv', 'text/csv;charset=utf-8;')
+    }
+
+    function importPrizesCSV(e) {
+      const file = e.target.files[0]
+      e.target.value = ''
+      if (!file) return
+      const reader = new FileReader()
+      reader.onload = (ev) => {
+        const { prizes, errors } = parsePrizesCSV(String(ev.target.result || ''))
+        if (errors.length > 0) {
+          const preview = errors
+            .slice(0, 8)
+            .map((err) => `第 ${err.lineNo} 行：${err.reason}`)
+            .join('\n')
+          const more = errors.length > 8 ? `\n…另有 ${errors.length - 8} 筆錯誤` : ''
+          return alert(`匯入失敗，請修正以下內容後再試：\n\n${preview}${more}`)
+        }
+        const normalized = normalizePrizes(prizes)
+        const msg = [
+          `即將匯入獎項清單「${file.name}」（共 ${normalized.length} 個獎項），取代目前的 ${state.prizes.length} 個獎項。`,
+        ]
+        if (state.results.length) {
+          msg.push(`⚠️ 目前有 ${state.results.length} 筆中獎紀錄，取代獎項後將一併清空！`)
+        }
+        if (!confirm(msg.join('\n'))) return
+        state.prizes = normalized
+        if (state.results.length) state.results = []
+        state.currentIndex = 0
+        stageEpoch.value++
+        notify(`已匯入 ${normalized.length} 個獎項`)
+      }
+      reader.readAsText(file)
+    }
+
     function addPrize() {
       state.prizes.push(newPrize())
       // 新增後直接選取新獎項的名稱，方便馬上輸入
@@ -974,6 +1011,8 @@ createApp({
       clearResults,
       addPrize,
       removePrize,
+      downloadPrizeSampleCSV,
+      importPrizesCSV,
       exportCSV,
     }
   },

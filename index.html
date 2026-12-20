@@ -276,16 +276,35 @@
             </div>
 
             <div class="glass-panel p-6 rounded-[2.5rem] overflow-x-auto">
-              <div class="flex justify-between items-center mb-6">
+              <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
                 <h3 class="text-xl font-bold">
                   <bx-icon name="bx-trophy" class="mr-2 text-yellow-300"></bx-icon>獎項清單配置
                 </h3>
-                <button
-                  @click="addPrize"
-                  class="text-sm bg-white/20 px-6 py-2 rounded-full hover:bg-white/30 transition"
-                >
-                  <bx-icon name="bx-plus" class="mr-1.5"></bx-icon>新增獎項
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    @click="downloadPrizeSampleCSV"
+                    class="text-sm bg-white/10 px-4 py-2 rounded-full hover:bg-white/20 border border-white/15 transition"
+                  >
+                    <bx-icon name="bx-download" class="mr-1.5"></bx-icon>下載範例 CSV
+                  </button>
+                  <label
+                    class="text-sm bg-white/10 px-4 py-2 rounded-full hover:bg-white/20 border border-white/15 transition cursor-pointer"
+                  >
+                    <bx-icon name="bx-import" class="mr-1.5"></bx-icon>匯入 CSV
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      class="hidden"
+                      @change="importPrizesCSV"
+                    />
+                  </label>
+                  <button
+                    @click="addPrize"
+                    class="text-sm bg-white/20 px-6 py-2 rounded-full hover:bg-white/30 transition"
+                  >
+                    <bx-icon name="bx-plus" class="mr-1.5"></bx-icon>新增獎項
+                  </button>
+                </div>
               </div>
               <table class="prize-table w-full text-left min-w-[1100px]">
                 <thead
