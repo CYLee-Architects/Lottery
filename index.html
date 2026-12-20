@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>線上抽獎系統</title>
+    <!-- 分享連結時的預覽（LINE、Facebook、Slack 等讀取這些標籤，不會執行頁面程式） -->
+    <meta
+      name="description"
+      content="尾牙、春酒適用的抽獎工具：貼上員工名單、設定獎項即可開抽。提供經典跳字、老虎機、幸運轉盤、淘汰制等 8 種抽獎動畫，支援全螢幕與簡報筆操作，免安裝、可離線使用。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="線上抽獎系統" />
+    <meta property="og:title" content="線上抽獎系統" />
+    <meta
+      property="og:description"
+      content="尾牙、春酒適用的抽獎工具：貼上員工名單、設定獎項即可開抽。提供經典跳字、老虎機、幸運轉盤、淘汰制等 8 種抽獎動畫，支援全螢幕與簡報筆操作，免安裝、可離線使用。"
+    />
+    <meta property="og:locale" content="zh_TW" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="線上抽獎系統" />
+    <meta
+      name="twitter:description"
+      content="尾牙、春酒適用的抽獎工具：貼上員工名單、設定獎項，8 種抽獎動畫，支援全螢幕與簡報筆操作。"
+    />
+    <meta name="theme-color" content="#0b0d14" />
+  </head>
+  <body class="bg-black text-white antialiased">
+    <div id="app" v-cloak>
+      <!-- 主背景容器 (色系由 app.js 計算) -->
+      <div class="app-bg relative h-screen w-full flex flex-col" :style="themeVars">
+        <!-- 獎項背景圖 -->
+        <div
+          v-if="isPresenting && activePrize"
+          class="absolute inset-0 bg-cover bg-center opacity-20 pointer-events-none transition-all duration-1000"
+          :style="{ backgroundImage: cssImageUrl(activePrize.bgUrl) }"
+        ></div>
+
+        <!-- 上方選單（一般模式）：設定 / 中獎清單，進入全螢幕開始抽獎 -->
+        <header
+          v-if="!isPresenting"
+          class="relative z-20 shrink-0 flex flex-wrap items-center gap-3 px-6 py-4 border-b border-white/10 bg-black/20 backdrop-blur"
+        >
+          <div class="font-black text-lg tracking-wide mr-2">
+            <bx-icon name="bx-gift" class="mr-2 text-yellow-300"></bx-icon>線上抽獎系統
+          </div>
+          <nav class="flex gap-2">
+            <button
+              v-for="tab in tabs"
+              :key="tab.id"
+              @click="changeTab(tab.id)"
+              :class="['px-5 py-2 rounded-full font-bold text-sm transition',
+                currentView === tab.id ? 'bg-white text-black' : 'text-white/60 hover:text-white hover:bg-white/10']"
+            >
+              <bx-icon :name="tab.icon" class="mr-1.5"></bx-icon>{{ tab.name }}
+              <span
+                v-if="tab.id === 'results' && state.results.length"
+                class="ml-1 text-xs opacity-60"
+                >({{ state.results.length }})</span
+              >
+            </button>
+            <a
+              href="https://github.com/Wooboy/WebLottery"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="在新分頁開啟 GitHub 原始碼"
+              class="inline-flex items-center gap-1.5 px-5 py-2 rounded-full font-bold text-sm transition text-white/60 hover:text-white hover:bg-white/10"
+            >
+              <bx-icon name="bxl-github"></bx-icon>
+              原始碼
+              <bx-icon name="bx-link-external" class="text-[10px] opacity-60"></bx-icon>
+            </a>
+          </nav>
+          <button
+            @click="enterPresentation"
+            title="進入全螢幕抽獎"
+            class="ml-auto px-6 py-2.5 rounded-full font-black bg-yellow-400 text-black hover:bg-yellow-300 shadow-lg transition"
+          >
+            <bx-icon name="bx-play" class="mr-2"></bx-icon>開始抽獎（全螢幕）
+          </button>
+        </header>
+
+        <!-- 頁面：設定 (Settings) -->
+        <main
+          v-if="!isPresenting && currentView === 'settings'"
+          class="flex-1 overflow-y-auto p-6 pb-12 relative z-10 scroll-container"
+        >
+          <div class="max-w-6xl mx-auto space-y-6">
+            <h2 class="text-3xl font-black border-b border-white/20 pb-4 italic">
+              SYSTEM SETTINGS
+            </h2>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="glass-panel p-6 rounded-[2.5rem]">
+                <h3 class="font-bold mb-2 flex justify-between items-center gap-3">
+                  <span
+                    ><bx-icon name="bx-group" class="mr-2 opacity-80"></bx-icon>參與人員名單 (共 {{
+                    participantsAll.length }} 位)</span
+                  >
+                  <button
+                    @click="shuffleParticipants"
+                    :disabled="isListLocked || participantsAll.length < 2"
+                    :title="isListLocked ? '已開始抽獎，名單已鎖定' : '以安全亂數打亂名單順序'"
+                    class="shrink-0 text-xs font-bold px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/30 transition disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <bx-icon name="bx-shuffle" class="mr-1.5"></bx-icon>打亂順序
+                  </button>
+                </h3>
+                <p class="text-[11px] opacity-50 mb-3">
+                  格式：每行「ID,顯示名稱」，ID 建議使用員工編號（不可重複，顯示名稱可重複）。
+                  可直接從 Excel 複製兩欄貼上。
+                </p>
+                <label class="flex items-center gap-2 text-xs mb-3 opacity-80">
+                  員編長度（老虎機轉輪用）
+                  <select
+                    v-model.number="state.config.idLength"
+                    :disabled="isListLocked"
+                    class="bg-black/30 border border-white/15 rounded-lg px-2 py-0.5 outline-none disabled:opacity-40"
+                  >
+                    <option :value="3">3 碼</option>
+                    <option :value="4">4 碼</option>
+                    <option :value="5">5 碼</option>
+                  </select>
+                  <span class="opacity-60"
+                    >{{ usesSlot ? '有獎項使用老虎機，名單 ID 須符合此長度（英數字）' :
+                    '目前沒有獎項使用老虎機' }}</span
+                  >
+                </label>
+                <div
+                  :class="['list-editor', isListLocked ? 'locked' : participantErrors.length ? 'has-error' : '']"
+                >
+                  <div class="list-gutter" aria-hidden="true">
+                    <div :style="{ transform: `translateY(${-listScrollTop}px)` }">
+                      <div
+                        v-for="n in listLineCount"
+                        :key="n"
+                        :class="{ err: errorLineSet.has(n) }"
+                      >
+                        {{ n }}
+                      </div>
+                    </div>
+                  </div>
+                  <textarea
+                    ref="listEl"
+                    v-model="state.rawParticipants"
+                    :readonly="isListLocked"
+                    wrap="off"
+                    spellcheck="false"
+                    class="list-text"
+                    placeholder="E001,王小明&#10;E002,李大華&#10;E003,王小明"
+                    @scroll="listScrollTop = $event.target.scrollTop"
+                  ></textarea>
+                </div>
+                <p
+                  v-if="isListLocked"
+                  class="mt-3 text-xs text-amber-200 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2"
+                >
+                  <bx-icon name="bx-lock-alt" class="mr-1.5"></bx-icon
+                  >已開始抽獎，名單已鎖定。如需修改名單或打亂順序，請先按「<bx-icon
+                    name="bx-eraser"
+                    class="mx-1"
+                  ></bx-icon
+                  >清空中獎名單」。
+                </p>
+                <div
+                  v-if="participantErrors.length"
+                  class="mt-3 text-xs text-red-200 bg-red-500/10 border border-red-400/30 rounded-xl px-3 py-2 max-h-32 overflow-y-auto"
+                >
+                  <div class="font-bold mb-1">
+                    <bx-icon name="bx-error" class="mr-1.5"></bx-icon>名單有 {{
+                    participantErrors.length }} 處錯誤（修正前無法開始抽獎）：
+                  </div>
+                  <div
+                    v-for="err in participantErrors.slice(0, 20)"
+                    :key="err.lineNo"
+                    class="cursor-pointer hover:underline"
+                    title="點選跳到該行"
+                    @click="jumpToLine(err.lineNo)"
+                  >
+                    第 {{ err.lineNo }} 行「{{ err.text }}」：{{ err.reason }}
+                  </div>
+                  <div v-if="participantErrors.length > 20" class="opacity-70">
+                    …另有 {{ participantErrors.length - 20 }} 處
+                  </div>
+                </div>
+              </div>
+
+              <div class="glass-panel p-6 rounded-[2.5rem] space-y-6">
+                <div>
+                  <h3 class="font-bold mb-4">
+                    <bx-icon name="bx-palette" class="mr-2 opacity-80"></bx-icon>介面色系主題
+                  </h3>
+                  <div class="flex gap-4">
+                    <button
+                      v-for="(val, key) in themeClasses"
+                      :key="key"
+                      @click="state.config.theme = key"
+                      :title="val.label"
+                      :style="{ background: val.swatch }"
+                      :class="['w-10 h-10 rounded-full border-4 transition-all', state.config.theme === key ? 'border-white scale-110 shadow-lg' : 'border-transparent opacity-40']"
+                    ></button>
+                  </div>
+                </div>
+                <div>
+                  <h3 class="font-bold mb-3">
+                    <bx-icon name="bx-volume-full" class="mr-2 opacity-80"></bx-icon>現場效果
+                  </h3>
+                  <div class="flex flex-wrap gap-6 text-sm">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" v-model="state.config.sound" /> 音效
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" v-model="state.config.effects" /> 中獎彩帶特效
+                    </label>
+                  </div>
+                  <p class="text-[11px] mt-3 opacity-50 leading-relaxed">
+                    <bx-icon name="bxs-keyboard" class="mr-1.5"></bx-icon>按右上角「<bx-icon
+                      name="bx-play"
+                      class="mx-1"
+                    ></bx-icon
+                    >開始抽獎（全螢幕）」進入抽獎畫面；抽獎中 [空白鍵] / [Enter] 抽獎、[PageUp] /
+                    [PageDown] 切換獎項、[Esc] 或右上角
+                    <bx-icon name="bx-x" class="mx-0.5"></bx-icon> 離開（簡報筆可直接使用）
+                  </p>
+                </div>
+                <div>
+                  <h3 class="font-bold mb-2">
+                    <bx-icon name="bx-save" class="mr-2 opacity-80"></bx-icon>設定檔匯出 / 匯入
+                  </h3>
+                  <div class="bg-white/5 p-4 rounded-xl border border-white/10">
+                    <div class="grid grid-cols-2 gap-3">
+                      <button
+                        @click="exportSettings"
+                        class="py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-sm font-bold transition-colors"
+                      >
+                        <bx-icon name="bx-export" class="mr-1.5"></bx-icon>匯出設定檔
+                      </button>
+                      <label
+                        class="py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-sm font-bold transition-colors text-center cursor-pointer"
+                      >
+                        <bx-icon name="bx-import" class="mr-1.5"></bx-icon>匯入設定檔
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          class="hidden"
+                          @change="importSettings"
+                        />
+                      </label>
+                    </div>
+                    <p class="text-[10px] mt-2 opacity-50 leading-relaxed">
+                      包含參與名單、獎項、系統設定與中獎紀錄。可在個人電腦設定好後匯出，再到會場電腦匯入；抽獎中途需要換電腦時，匯出後到新電腦匯入即可接續抽。匯入會覆蓋目前的名單、獎項與中獎紀錄。
+                    </p>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    @click="clearResults"
+                    class="w-full py-4 bg-amber-600/30 hover:bg-amber-600 rounded-2xl font-black transition-colors border border-amber-500/50"
+                  >
+                    <bx-icon name="bx-eraser" class="mr-2"></bx-icon>清空中獎名單
+                    <span class="block text-[10px] font-normal opacity-70 mt-1"
+                      >保留名單與獎項設定</span
+                    >
+                  </button>
+                  <button
+                    @click="resetSystem"
+                    class="w-full py-4 bg-red-600/40 hover:bg-red-600 rounded-2xl font-black transition-colors border border-red-500/50"
+                  >
+                    <bx-icon name="bx-error" class="mr-2"></bx-icon>全部重設
+                    <span class="block text-[10px] font-normal opacity-70 mt-1"
+                      >名單、獎項、紀錄、設定全部刪除</span
+                    >
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass-panel p-6 rounded-[2.5rem] overflow-x-auto">
+              <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold">
+                  <bx-icon name="bx-trophy" class="mr-2 text-yellow-300"></bx-icon>獎項清單配置
+                </h3>
+                <button
+                  @click="addPrize"
+                  class="text-sm bg-white/20 px-6 py-2 rounded-full hover:bg-white/30 transition"
+                >
+                  <bx-icon name="bx-plus" class="mr-1.5"></bx-icon>新增獎項
+                </button>
+              </div>
+              <table class="prize-table w-full text-left min-w-[1100px]">
+                <thead
+                  class="text-xs opacity-50 border-b border-white/10 uppercase tracking-widest"
+                >
+                  <tr>
+                    <th class="pb-3 w-10 text-center">#</th>
+                    <th class="pb-3 w-64">名稱 / 獎品</th>
+                    <th class="pb-3 w-24 text-center">數量</th>
+                    <th class="pb-3 w-64">抽獎模式 (多人時)</th>
+                    <th class="pb-3 w-32 text-center">允許重複中獎</th>
+                    <th class="pb-3 w-56">動畫樣式</th>
+                    <th class="pb-3">背景圖 URL</th>
+                    <th class="pb-3 w-12"></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                  <tr v-for="(p, i) in state.prizes" :key="p.id">
+                    <td class="text-center text-sm font-bold opacity-40 align-top pt-6">
+                      {{ i + 1 }}
+                    </td>
+                    <td class="py-4 pr-4">
+                      <input
+                        v-model="p.name"
+                        placeholder="獎項名稱，例如：頭獎"
+                        aria-label="獎項名稱"
+                        class="prize-name field field-strong w-full mb-2"
+                      />
+                      <input
+                        v-model="p.reward"
+                        placeholder="獎品內容，例如：iPhone 17"
+                        aria-label="獎品內容"
+                        class="field field-sm w-full"
+                      />
+                    </td>
+                    <td class="text-center">
+                      <input
+                        v-model.number="p.count"
+                        type="number"
+                        min="1"
+                        step="1"
+                        aria-label="名額"
+                        class="field field-strong w-20 text-center"
+                        @change="p.count = Math.max(1, parseInt(p.count) || 1)"
+                      />
+                    </td>
+                    <td>
+                      <div class="flex gap-4 text-xs" v-if="p.count > 1">
+                        <label class="flex items-center gap-1 cursor-pointer hover:text-white"
+                          ><input type="radio" v-model="p.mode" value="single" /> 連續單抽</label
+                        >
+                        <label class="flex items-center gap-1 cursor-pointer hover:text-white"
+                          ><input type="radio" v-model="p.mode" value="all" /> 一次抽完</label
+                        >
+                      </div>
+                      <span v-else class="text-xs opacity-30 italic">自動單抽</span>
+                    </td>
+                    <td class="text-center">
+                      <label
+                        class="inline-flex items-center gap-1 text-xs cursor-pointer hover:text-white"
+                        title="勾選：從全部名單抽（已中過其他獎項者也可抽）；不勾：排除已中過一般獎項的人"
+                      >
+                        <input type="checkbox" v-model="p.allowRepeat" />
+                        {{ p.allowRepeat ? '可重複' : '不重複' }}
+                      </label>
+                    </td>
+                    <td class="pr-4 whitespace-nowrap">
+                      <select v-model="p.style" aria-label="動畫樣式" class="field field-sm">
+                        <option v-for="st in stages" :key="st.key" :value="st.key">
+                          {{ st.label }}
+                        </option>
+                      </select>
+                      <select
+                        v-if="p.style === 'elimination'"
+                        v-model.number="p.elimRounds"
+                        title="淘汰制每局按幾下（含最後揭曉）"
+                        aria-label="淘汰輪數"
+                        class="field field-sm ml-2"
+                      >
+                        <option v-for="n in elimRoundOptions" :key="n" :value="n">
+                          {{ n === 1 ? '1 輪（直接揭曉）' : n + ' 輪' }}
+                        </option>
+                      </select>
+                      <button
+                        @click="openPreview(i)"
+                        title="模擬此獎項的抽獎畫面（不會記錄）"
+                        class="ml-2 text-xs font-bold px-3 py-1 rounded-full bg-white/15 hover:bg-white/30 transition"
+                      >
+                        <bx-icon name="bx-show" class="mr-1"></bx-icon>預覽
+                      </button>
+                    </td>
+                    <td class="min-w-[10rem]">
+                      <div class="flex items-center gap-2">
+                        <img
+                          v-if="toImageUrl(p.bgUrl)"
+                          v-show="bgStatus[toImageUrl(p.bgUrl)] !== 'error'"
+                          :src="toImageUrl(p.bgUrl)"
+                          alt=""
+                          class="w-10 h-6 shrink-0 object-cover rounded border border-white/20"
+                          @load="onBgLoad(toImageUrl(p.bgUrl), true)"
+                          @error="onBgLoad(toImageUrl(p.bgUrl), false)"
+                        />
+                        <input
+                          v-model="p.bgUrl"
+                          placeholder="圖片網址或路徑（可留空）"
+                          aria-label="背景圖網址或路徑"
+                          class="field field-sm w-full"
+                        />
+                      </div>
+                      <div
+                        v-if="toImageUrl(p.bgUrl) && bgStatus[toImageUrl(p.bgUrl)] === 'error'"
+                        class="text-[10px] text-red-300 mt-1"
+                      >
+                        <bx-icon name="bx-error" class="mr-1"></bx-icon
+                        >圖片讀取失敗，請確認路徑或網址
+                      </div>
+                    </td>
+                    <td class="text-right">
+                      <button
+                        @click="removePrize(i)"
+                        title="刪除此獎項"
+                        aria-label="刪除此獎項"
+                        class="w-8 h-8 rounded-full text-red-400 hover:text-red-100 hover:bg-red-500/30 transition"
+                      >
+                        <bx-icon name="bx-trash"></bx-icon>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </main>
+
+        <!-- 頁面：抽獎（全螢幕抽獎模式） -->
+        <!-- 用 v-show：離開全螢幕時只隱藏，各獎項的抽獎畫面保留，重新進入仍停在上次結果 -->
+        <main
+          v-show="isPresenting"
+          class="flex-1 flex flex-col relative z-10 overflow-hidden min-h-0"
+        >
+          <div v-if="activePrize" class="lt-screen">
+            <!-- 上方：獎項 + 剩餘名額 -->
+            <div class="lt-top">
+              <div class="lt-title">
+                <span v-if="activePrize.reward" class="lt-tier">{{ activePrize.name }}</span>
+                <div class="lt-reward">{{ activePrize.reward || activePrize.name }}</div>
+                <span v-if="activePrize.allowRepeat" class="lt-tag">可重複中獎</span>
+              </div>
+              <div class="lt-count">
+                <div class="lt-count-lbl">剩餘名額</div>
+                <div class="lt-count-num">
+                  {{ remainingCount(activePrize.id) }}<small> / {{ activePrize.count }}</small>
+                </div>
+              </div>
+              <div class="lt-navs">
+                <button
+                  @click="prevPrize"
+                  :disabled="isBusy"
+                  aria-label="上一個獎項"
+                  title="上一個獎項 (PageUp)"
+                >
+                  <bx-icon name="bx-chevron-left"></bx-icon>
+                </button>
+                <button
+                  @click="nextPrize"
+                  :disabled="isBusy"
+                  aria-label="下一個獎項"
+                  title="下一個獎項 (PageDown)"
+                >
+                  <bx-icon name="bx-chevron-right"></bx-icon>
+                </button>
+              </div>
+            </div>
+
+            <!-- 抽獎舞台：依獎項設定的動畫樣式切換 -->
+            <div class="lt-stage">
+              <!-- KeepAlive：切換獎項時保留各獎項的舞台畫面，切回來仍停在上次結果 -->
+              <keep-alive :max="50">
+                <component
+                  :is="stageComponent"
+                  :key="stageKey"
+                  ref="stageRef"
+                  :ctx="ctx"
+                  :prize="activePrize"
+                  :pool="availablePool"
+                  :winners="currentWinnerPeople"
+                ></component>
+              </keep-alive>
+            </div>
+
+            <!-- 下方：已中獎名單 + 操作提示 -->
+            <div class="lt-bottom">
+              <div class="lt-ribbon">
+                <span class="lt-ribbon-lbl">已中獎</span>
+                <!-- 以獎項 id 為 key：切換獎項時整排直接換掉，不播放上一個獎項名單的離場動畫 -->
+                <transition-group :key="activePrize.id" name="list" tag="div" class="lt-chips">
+                  <!-- 點名字可作廢重抽（中獎者不在現場）；畫面上不另外提示，避免當事人難堪 -->
+                  <button
+                    v-for="win in currentWinners"
+                    :key="win.id"
+                    type="button"
+                    tabindex="-1"
+                    :disabled="isBusy"
+                    @click="voidWinnerOnStage(win)"
+                    class="lt-chip lt-chip-btn"
+                  >
+                    <b>{{ win.winner }}</b>
+                    <span v-if="win.winnerId">{{ win.winnerId }}</span>
+                  </button>
+                </transition-group>
+                <div v-if="!currentWinners.length" class="lt-chip lt-chip-empty">
+                  本獎項尚無中獎者
+                </div>
+              </div>
+              <div class="lt-hint">
+                <template v-for="(part, i) in hintParts" :key="i">
+                  <span v-if="part.key" class="lt-kbd">{{ part.text }}</span>
+                  <span v-else>{{ part.text }}</span>
+                </template>
+              </div>
+              <button
+                v-if="prizeDone && state.prizes.length > 1"
+                @click="nextPrize"
+                class="lt-next"
+              >
+                下一個獎項
+                <bx-icon name="bx-chevron-right" class="ml-1"></bx-icon>
+              </button>
+              <button
+                v-if="!isBusy && currentWinners.length > 0"
+                @click="confirmRedraw"
+                class="lt-redraw"
+                title="清除此獎項的中獎紀錄並重抽"
+              >
+                <bx-icon name="bx-reset" class="mr-1.5"></bx-icon>重抽
+              </button>
+            </div>
+          </div>
+          <div
+            v-else
+            class="h-full flex items-center justify-center opacity-20 text-3xl font-black italic"
+          >
+            請先在設定頁面配置獎項與名單
+          </div>
+        </main>
+
+        <!-- 離開抽獎模式 -->
+        <button
+          v-if="isPresenting"
+          @click="exitPresentation"
+          title="離開抽獎 (Esc)"
+          aria-label="離開抽獎"
+          class="fixed top-4 right-4 z-50 w-11 h-11 rounded-full glass-panel text-lg opacity-20 hover:opacity-100 transition"
+        >
+          <bx-icon name="bx-x"></bx-icon>
+        </button>
+
+        <!-- 抽獎動畫預覽（模擬，不記錄） -->
+        <div
+          v-if="previewPrize"
+          class="fixed inset-0 z-[2000] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          @click.self="closePreview"
+        >
+          <div
+            class="app-bg relative w-full max-w-6xl h-[88vh] rounded-[2rem] border border-white/20 shadow-2xl overflow-hidden flex flex-col"
+          >
+            <div
+              class="shrink-0 flex flex-wrap items-center gap-3 px-6 py-3 border-b border-white/10 bg-black/30"
+            >
+              <span
+                class="text-[11px] font-black px-3 py-1 rounded-full bg-amber-400 text-black tracking-widest"
+                >預覽模式</span
+              >
+              <span class="font-black text-lg">{{ previewPrize.name }}</span>
+              <select
+                v-model="previewPrize.style"
+                @change="$event.target.blur()"
+                class="bg-black/40 border border-white/20 rounded-lg px-2 py-1 text-sm outline-none"
+                title="切換動畫樣式（會同步更新獎項設定）"
+              >
+                <option v-for="st in stages" :key="st.key" :value="st.key">{{ st.label }}</option>
+              </select>
+              <select
+                v-if="previewPrize.style === 'elimination'"
+                v-model.number="previewPrize.elimRounds"
+                @change="$event.target.blur(); resetPreview()"
+                class="bg-black/40 border border-white/20 rounded-lg px-2 py-1 text-sm outline-none"
+                title="淘汰輪數（會同步更新獎項設定）"
+              >
+                <option v-for="n in elimRoundOptions" :key="n" :value="n">
+                  {{ n === 1 ? '1 輪（直接揭曉）' : n + ' 輪' }}
+                </option>
+              </select>
+              <span class="text-xs opacity-60">
+                {{ previewPrize.count }} 名 · {{ previewPrize.count > 1 ? (previewPrize.mode ===
+                'all' ? '一次抽完' : '連續單抽') : '單抽' }} · 剩 {{ Math.max(0, previewPrize.count
+                - previewWinners.length) }} 名
+              </span>
+              <div class="ml-auto flex gap-2">
+                <button
+                  @click="resetPreview"
+                  class="text-xs font-bold px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/30 transition"
+                >
+                  <bx-icon name="bx-reset" class="mr-1.5"></bx-icon>重新模擬
+                </button>
+                <button
+                  @click="closePreview"
+                  class="text-xs font-bold px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/30 transition"
+                >
+                  <bx-icon name="bx-x" class="mr-1.5"></bx-icon>關閉 (Esc)
+                </button>
+              </div>
+            </div>
+            <p class="shrink-0 text-[11px] text-center py-1.5 bg-amber-400/10 text-amber-100/80">
+              模擬抽獎，結果不會寫入中獎紀錄
+              <template v-if="previewUsesDemo"
+                >｜參與名單尚未輸入或格式有誤，使用 30 位示範人員</template
+              >
+              <template v-else
+                >｜使用目前參與名單（{{ previewPool.length + previewWinners.length }} 位）</template
+              >
+            </p>
+
+            <div class="flex-1 min-h-0 flex flex-col p-5">
+              <component
+                :is="previewStageComponent"
+                :key="previewKey"
+                ref="previewStageRef"
+                :ctx="previewCtx"
+                :prize="previewPrize"
+                :pool="previewPool"
+                :winners="previewWinners"
+              ></component>
+            </div>
+
+            <div class="shrink-0 px-5 pb-4 flex flex-col items-center gap-3">
+              <div
+                class="w-full min-h-[56px] max-h-[16vh] overflow-y-auto rounded-2xl bg-white/5 border border-white/10 p-2 flex flex-wrap justify-center gap-2"
+              >
+                <div
+                  v-for="w in previewWinners"
+                  :key="w.id"
+                  class="px-4 py-1 rounded-xl bg-white/15 text-yellow-300 font-black text-center leading-tight"
+                >
+                  {{ w.name }}
+                  <div class="text-[10px] font-mono opacity-50 font-normal">{{ w.id }}</div>
+                </div>
+                <span v-if="!previewWinners.length" class="self-center text-xs opacity-30"
+                  >模擬中獎者會顯示在這裡</span
+                >
+              </div>
+              <div class="flex items-center gap-4">
+                <span class="text-white/50 text-xs tracking-[0.3em] font-bold"
+                  >{{ previewHint }}</span
+                >
+                <button
+                  @click="previewPress"
+                  class="px-6 py-2 rounded-full font-black bg-yellow-400 text-black hover:bg-yellow-300 transition"
+                >
+                  <bx-icon name="bx-play" class="mr-1.5"></bx-icon>模擬按下空白鍵
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 確認視窗（取代 confirm，避免跳出全螢幕） -->
+        <transition name="dialog">
+          <div
+            v-if="dialog.open"
+            class="fixed inset-0 z-[3000] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            @click.self="closeDialog(false)"
+          >
+            <div
+              class="w-full max-w-md rounded-3xl border border-white/15 bg-[#151821] shadow-2xl p-7"
+            >
+              <h3 class="text-xl font-black flex items-center gap-2">
+                <bx-icon name="bx-error" class="text-amber-300"></bx-icon>{{ dialog.title }}
+              </h3>
+              <p v-if="dialog.message" class="mt-3 text-sm leading-relaxed text-white/70">
+                {{ dialog.message }}
+              </p>
+              <div class="mt-7 flex justify-end gap-3">
+                <button
+                  ref="dialogCancelEl"
+                  @click="closeDialog(false)"
+                  class="px-5 py-2 rounded-full font-bold bg-white/10 hover:bg-white/20 border border-white/15 transition focus:outline-none focus:ring-2 focus:ring-white/50"
+                >
+                  取消
+                </button>
+                <button
+                  @click="closeDialog(true)"
+                  class="px-5 py-2 rounded-full font-bold bg-red-600 hover:bg-red-500 transition focus:outline-none focus:ring-2 focus:ring-red-300"
+                >
+                  {{ dialog.okText }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </transition>
+
+        <!-- 提示訊息（取代 alert，避免中斷全螢幕） -->
+        <transition name="toast">
+          <div
+            v-if="toast"
+            class="fixed top-6 left-1/2 -translate-x-1/2 z-[2500] px-8 py-3 rounded-2xl bg-black/80 border border-white/20 font-bold shadow-2xl"
+          >
+            {{ toast }}
+          </div>
+        </transition>
+
+        <!-- 頁面：結果 (Results) -->
+        <main
+          v-if="!isPresenting && currentView === 'results'"
+          class="flex-1 overflow-y-auto p-8 pb-12 relative z-10 scroll-container"
+        >
+          <div class="max-w-5xl mx-auto space-y-6">
+            <div class="flex justify-between items-center border-b border-white/20 pb-4">
+              <h2 class="text-3xl font-black italic">WINNER LIST</h2>
+              <button
+                @click="exportCSV"
+                class="bg-emerald-600 hover:bg-emerald-700 px-8 py-3 rounded-2xl font-bold shadow-lg transition"
+              >
+                <bx-icon name="bx-download" class="mr-2"></bx-icon>匯出 CSV 名單
+              </button>
+            </div>
+            <div class="glass-panel rounded-[2.5rem] overflow-hidden">
+              <table class="w-full text-left">
+                <thead class="bg-white/10 text-xs text-white/50 uppercase tracking-widest">
+                  <tr>
+                    <th class="p-6">獎項名稱</th>
+                    <th class="p-6">ID</th>
+                    <th class="p-6">得獎英雄</th>
+                    <th class="p-6 font-mono text-center">抽出時間戳</th>
+                    <th class="p-6"></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                  <tr
+                    v-for="res in state.results"
+                    :key="res.id"
+                    :class="['hover:bg-white/5 transition', { 'result-voided': res.voided }]"
+                  >
+                    <td class="p-6 font-bold text-yellow-400">{{ resultPrizeName(res) }}</td>
+                    <td class="p-6 font-mono text-sm opacity-70">{{ res.winnerId }}</td>
+                    <td class="p-6 font-black text-3xl tracking-tight">
+                      {{ res.winner }}
+                      <span v-if="res.voided" class="void-tag">作廢重抽</span>
+                    </td>
+                    <td class="p-6 font-mono text-[10px] opacity-20 text-center">{{ res.seed }}</td>
+                    <td class="p-6 text-right whitespace-nowrap">
+                      <button
+                        v-if="res.voided"
+                        @click="restoreResult(res)"
+                        class="void-action"
+                        title="恢復為有效的中獎紀錄"
+                      >
+                        <bx-icon name="bx-reset" class="mr-1"></bx-icon>恢復
+                      </button>
+                      <button
+                        v-else
+                        @click="voidResult(res)"
+                        class="void-action"
+                        title="中獎者不在現場：作廢並讓名額可補抽，此人之後不會再被抽到"
+                      >
+                        <bx-icon name="bx-x" class="mr-1"></bx-icon>作廢重抽
+                      </button>
+                    </td>
+                  </tr>
+                  <tr v-if="state.results.length === 0">
+                    <td colspan="5" class="p-32 text-center opacity-20 italic text-xl">
+                      目前尚無抽獎紀錄
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </main>
+        <!-- 頁面：使用手冊 (Manual) -->
+        <main
+          v-if="!isPresenting && currentView === 'manual'"
+          ref="manualScrollEl"
+          @scroll.passive="onManualScroll"
+          class="flex-1 overflow-y-auto p-8 pb-16 relative z-10 scroll-container"
+        >
+          <div class="manual-layout">
+            <article class="manual">
+              <h2 class="text-3xl font-black border-b border-white/20 pb-4 mb-6">
+                <bx-icon name="bx-book-open" class="mr-3 text-yellow-300"></bx-icon>使用手冊
+              </h2>
+
+              <!-- 窄螢幕：大綱放在標題下方 -->
+              <nav class="manual-toc glass-panel">
+                <a
+                  v-for="t in manualToc"
+                  :key="t.id"
+                  :href="'#' + t.id"
+                  :class="{ active: manualSection === t.id }"
+                  @click.prevent="goManual(t.id)"
+                  >{{ t.label }}</a
+                >
+              </nav>
+
+              <section id="m-start">
+                <h3>一、快速開始</h3>
+                <ol>
+                  <li>在「設定」頁的<b>參與人員名單</b>貼上名單（每行「ID,顯示名稱」）。</li>
+                  <li>
+                    在<b>獎項清單配置</b>新增獎項，設定名額、抽獎模式與動畫樣式，可按「預覽」先試抽。
+                  </li>
+                  <li>按右上角<b>開始抽獎（全螢幕）</b>進入抽獎畫面。</li>
+                  <li>
+                    按 <kbd>空白鍵</kbd> 或 <kbd>Enter</kbd> 抽獎，依畫面下方提示進行；<kbd
+                      >PageUp</kbd
+                    >
+                    / <kbd>PageDown</kbd> 切換獎項。
+                  </li>
+                  <li>抽完後按 <kbd>Esc</kbd> 離開，到「中獎清單」頁匯出 CSV。</li>
+                </ol>
+                <p class="manual-tip">
+                  所有資料都存在這台電腦的瀏覽器中，重新整理或關閉頁面不會遺失進度；不需要網路，也不需要伺服器。
+                </p>
+              </section>
+
+              <section id="m-people">
+                <h3>二、參與人員名單</h3>
+                <ul>
+                  <li>
+                    每行一位，格式為「<code>ID,顯示名稱</code>」，例如 <code>E001,王小明</code>。ID
+                    建議使用員工編號，<b>不可重複</b>；顯示名稱可以重複（同名不同人不會互相影響）。
+                  </li>
+                  <li>
+                    可用半形逗號、全形逗號或 Tab 分隔，可直接從 Excel
+                    複製「員編、姓名」兩欄貼上；第一行若是「員編,姓名」等標題列會自動略過。
+                  </li>
+                  <li>
+                    格式有誤（缺少逗號、缺少名稱、ID
+                    重複）時，該行行號標紅，名單下方列出錯誤行，點選即跳到該行；<b>修正前無法開始抽獎</b>。
+                  </li>
+                  <li>
+                    <b>打亂順序</b>：以安全亂數重排名單，只影響畫面上的排列順序，不影響中獎機率。
+                  </li>
+                  <li>
+                    <b>名單鎖定</b
+                    >：一旦有任何中獎紀錄，名單即鎖定不可修改；需要修改時請先按「清空中獎名單」。
+                  </li>
+                  <li>
+                    <b>員編長度</b>：有獎項使用「老虎機」動畫時，名單中每個 ID 都必須是此長度（3～5
+                    碼）的英數字。
+                  </li>
+                </ul>
+              </section>
+
+              <section id="m-prizes">
+                <h3>三、獎項設定</h3>
+                <p>在「獎項清單配置」表格按「新增獎項」，每個獎項可設定：</p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>欄位</th>
+                      <th>說明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>獎項名稱 / 獎品內容</td>
+                      <td>顯示在抽獎畫面上方，例如「頭獎」「機車一台」。</td>
+                    </tr>
+                    <tr>
+                      <td>名額</td>
+                      <td>這個獎項要抽出幾位。</td>
+                    </tr>
+                    <tr>
+                      <td>抽獎模式</td>
+                      <td>
+                        名額大於 1
+                        時可選：<b>連續單抽</b>（每按一次抽一位）或<b>一次抽完</b>（一次揭曉全部名額）。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>允許重複中獎</td>
+                      <td>
+                        不勾選（預設）：已中過其他「不允許重複」獎項的人不會再被抽到。<br />
+                        勾選：從全部名單抽選，適合加碼獎、紅包；中過此類獎項也不影響其他獎項的資格。<br />
+                        不論哪一種，同一獎項內都不會抽到同一人兩次。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>動畫樣式</td>
+                      <td>
+                        九種抽獎動畫擇一（見「抽獎動畫一覽」）。選「淘汰制」時可另外設定輪數。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>預覽</td>
+                      <td>
+                        以該獎項的設定模擬抽獎，可在預覽中切換樣式比較；結果不會寫入中獎紀錄。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>背景圖</td>
+                      <td>
+                        選填，抽獎時淡化鋪在背景。可填網址、相對於
+                        <code>index.html</code> 的路徑（例如 <code>img/頭獎.jpg</code>），或直接貼上
+                        Windows 路徑（例如
+                        <code>C:\圖片\頭獎.jpg</code>）。左側顯示縮圖，讀取失敗會顯示紅字。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>刪除</td>
+                      <td>按垃圾桶圖示刪除，刪除前會再確認一次。</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </section>
+
+              <section id="m-system">
+                <h3>四、系統設定</h3>
+                <ul>
+                  <li>
+                    <b>介面色系主題</b
+                    >：紅、黑、藍、綠、金五種；底色固定深色，主題色用於點綴，金色保留給中獎者。
+                  </li>
+                  <li>
+                    <b>現場效果</b
+                    >：可分別開關「音效」與「中獎彩帶特效」。音效為程式合成，不需要音檔。
+                  </li>
+                  <li><b>清空中獎名單</b>：刪除所有中獎紀錄，保留名單與獎項，可重新開始抽獎。</li>
+                  <li><b>全部重設</b>：名單、獎項、中獎紀錄全部刪除，回到初始狀態。</li>
+                </ul>
+              </section>
+
+              <section id="m-file">
+                <h3>五、設定檔匯出 / 匯入</h3>
+                <ul>
+                  <li>
+                    <b>匯出設定檔</b>：下載
+                    <code>抽獎設定_日期-時間.json</code
+                    >，內容包含參與名單、獎項、系統設定與目前的中獎紀錄。
+                  </li>
+                  <li>
+                    <b>匯入設定檔</b>：選取匯出的 JSON
+                    檔，確認後會覆蓋目前的名單、獎項、設定與中獎紀錄。
+                  </li>
+                  <li>
+                    <b>事前準備</b>：在個人電腦設定好後匯出，到會場電腦開啟
+                    <code>index.html</code> 再匯入即可。
+                  </li>
+                  <li>
+                    <b>抽到一半換電腦</b
+                    >：在原電腦匯出、新電腦匯入，已中獎者不會被重複抽到，可直接接續下一個獎項。
+                  </li>
+                </ul>
+                <p class="manual-tip">
+                  背景圖若使用本機路徑，換電腦時需一併複製圖片並保持相同路徑。
+                </p>
+              </section>
+
+              <section id="m-draw">
+                <h3>六、抽獎畫面操作</h3>
+                <p>
+                  按右上角「開始抽獎（全螢幕）」進入。畫面分為三段：上方為獎項名稱、獎品與剩餘名額；中間為抽獎動畫；下方為本獎項已中獎名單與操作提示。
+                </p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>按鍵</th>
+                      <th>功能</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><kbd>空白鍵</kbd> / <kbd>Enter</kbd></td>
+                      <td>抽獎（開始 / 停止 / 下一步），依畫面下方提示操作</td>
+                    </tr>
+                    <tr>
+                      <td><kbd>PageUp</kbd> / <kbd>PageDown</kbd></td>
+                      <td>上一個 / 下一個獎項（抽獎進行中會鎖定）</td>
+                    </tr>
+                    <tr>
+                      <td><kbd>Esc</kbd></td>
+                      <td>離開抽獎畫面</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <ul>
+                  <li>簡報筆的翻頁鍵即為 PageUp / PageDown，可直接用簡報筆操作。</li>
+                  <li>也可以點畫面右上角的左右箭頭切換獎項、點 ✕ 離開。</li>
+                  <li>獎項抽完時，右下角會出現「下一個獎項」按鈕。</li>
+                  <li>
+                    右下角「重抽」會清除本獎項的中獎紀錄並重新抽，按下後會先確認，不會離開全螢幕。
+                  </li>
+                  <li>
+                    <b>中獎者不在現場（作廢重抽）</b
+                    >：點下方已中獎名單中該人員的名字，確認「作廢並重抽？」後，該人員從名單移除、名額回流，再按
+                    <kbd>空白鍵</kbd>
+                    補抽。被作廢的人之後所有獎項都不會再被抽到（包含允許重複中獎的獎項）；畫面上不會顯示作廢字樣。
+                  </li>
+                  <li>切換獎項或離開再進入時，各獎項會保留最後的抽獎畫面。</li>
+                  <li>
+                    抽獎進行到一半離開（例如已發牌但還沒翻、淘汰到一半），再次進入時會回到原本的畫面繼續；離開時若動畫還在播放，會在背景播完並照常記錄。
+                  </li>
+                </ul>
+              </section>
+
+              <section id="m-stages">
+                <h3>七、抽獎動畫一覽</h3>
+                <p>每個獎項可各自選擇動畫樣式。以下截圖為 1024 × 768 畫面（60 位參與人員）。</p>
+                <figure
+                  v-for="(s, i) in manualStages"
+                  :key="s.key"
+                  :id="'m-stage-' + s.key"
+                  class="manual-shot"
+                >
+                  <figcaption>
+                    <span class="manual-shot-no">{{ i + 1 }}</span>
+                    <b>{{ s.label }}</b>
+                    <span>{{ s.note }}</span>
+                  </figcaption>
+                  <img
+                    v-if="s.img"
+                    :src="s.img"
+                    :alt="s.label + ' 抽獎畫面'"
+                    width="1024"
+                    height="768"
+                    loading="lazy"
+                  />
+                </figure>
+              </section>
+
+              <section id="m-results">
+                <h3>八、中獎清單與匯出</h3>
+                <ul>
+                  <li>「中獎清單」頁籤列出所有中獎紀錄：獎項名稱、ID、中獎人員與抽出時間。</li>
+                  <li>
+                    按「匯出 CSV 名單」下載 CSV，可用 Excel
+                    開啟（欄位：獎項名稱、獎品內容、ID、中獎人員、狀態、抽出時間戳）。
+                  </li>
+                  <li>
+                    作廢重抽的紀錄不會刪除，在清單中反灰並標上「作廢重抽」，CSV
+                    的「狀態」欄也會註明。每筆紀錄右側可「作廢重抽」（抽完後才發現不在現場時使用）或「恢復」（誤按時使用；該獎項若已補抽滿額，恢復前會提醒）。
+                  </li>
+                  <li>事前就知道不會到場的人，直接從參與名單刪除即可。</li>
+                </ul>
+              </section>
+
+              <section id="m-notes">
+                <h3>九、注意事項</h3>
+                <ul>
+                  <li>
+                    <b>公平性</b
+                    >：中獎者在按下按鍵當下以密碼學安全亂數，從當時可抽的名單中均勻抽出；動畫只負責呈現結果，不影響誰中獎。
+                  </li>
+                  <li>
+                    <b>資料保存</b
+                    >：資料存在瀏覽器中，清除瀏覽器資料會一併清除；建議活動前與抽獎中途適時匯出設定檔備份。
+                  </li>
+                  <li><b>全螢幕</b>：瀏覽器不允許全螢幕時，會以視窗模式抽獎（按 Esc 離開）。</li>
+                  <li><b>瀏覽器</b>：建議使用最新版 Chrome 或 Edge。</li>
+                </ul>
+              </section>
+            </article>
+
+            <!-- 寬螢幕：右側固定大綱，捲動時高亮目前章節 -->
+            <aside class="manual-side">
+              <nav class="manual-outline" aria-label="使用手冊大綱">
+                <div class="manual-outline-title">本頁大綱</div>
+                <template v-for="t in manualToc" :key="t.id">
+                  <a
+                    :href="'#' + t.id"
+                    :class="{ active: manualActive === t.id, within: manualSection === t.id && manualActive !== t.id }"
+                    @click.prevent="goManual(t.id)"
+                    >{{ t.label }}</a
+                  >
+                  <template v-if="t.id === 'm-stages'">
+                    <a
+                      v-for="s in manualStages"
+                      :key="s.key"
+                      :href="'#m-stage-' + s.key"
+                      :class="['sub', { active: manualActive === 'm-stage-' + s.key }]"
+                      @click.prevent="goManual('m-stage-' + s.key)"
+                      >{{ s.label }}</a
+                    >
+                  </template>
+                </template>
+              </nav>
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- 邏輯腳本載入 (Vite 打包，Vue / Tailwind 皆內嵌，可離線使用) -->
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
