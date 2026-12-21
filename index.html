@@ -352,7 +352,10 @@
                       />
                     </td>
                     <td>
-                      <div class="flex gap-4 text-xs" v-if="p.count > 1">
+                      <span v-if="isSingleOnlyStage(p.style)" class="text-xs opacity-50 italic"
+                        >僅限連續單抽</span
+                      >
+                      <div class="flex gap-4 text-xs" v-else-if="p.count > 1">
                         <label class="flex items-center gap-1 cursor-pointer hover:text-white"
                           ><input type="radio" v-model="p.mode" value="single" /> 連續單抽</label
                         >
@@ -372,7 +375,12 @@
                       </label>
                     </td>
                     <td class="pr-4 whitespace-nowrap">
-                      <select v-model="p.style" aria-label="動畫樣式" class="field field-sm">
+                      <select
+                        v-model="p.style"
+                        @change="isSingleOnlyStage(p.style) && (p.mode = 'single')"
+                        aria-label="動畫樣式"
+                        class="field field-sm"
+                      >
                         <option v-for="st in stages" :key="st.key" :value="st.key">
                           {{ st.label }}
                         </option>
@@ -581,7 +589,7 @@
               <span class="font-black text-lg">{{ previewPrize.name }}</span>
               <select
                 v-model="previewPrize.style"
-                @change="$event.target.blur()"
+                @change="isSingleOnlyStage(previewPrize.style) && (previewPrize.mode = 'single'); $event.target.blur()"
                 class="bg-black/40 border border-white/20 rounded-lg px-2 py-1 text-sm outline-none"
                 title="切換動畫樣式（會同步更新獎項設定）"
               >

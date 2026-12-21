@@ -17,7 +17,7 @@ import { toImageUrl, cssImageUrl } from './lib/image-url.js'
 import { sfx, setSoundEnabled } from './lib/sound.js'
 import { BxIcon } from './lib/icons.js'
 import { confetti, clearConfetti } from './lib/confetti.js'
-import { STAGES, DEFAULT_STAGE, stageOf, normalizeStageKey } from './stages/index.js'
+import { STAGES, DEFAULT_STAGE, stageOf, normalizeStageKey, isSingleOnlyStage } from './stages/index.js'
 
 const STORAGE_KEY = 'lottery_app_v2026_data'
 
@@ -28,7 +28,7 @@ const MANUAL_STAGE_NOTES = {
     '名字老虎機。第一下開始轉動，第二下停在中獎者名字上。連續單抽為一台老虎機、每局抽一位；一次抽完時剩餘名額有幾位就排出幾台，按一下由左到右輪流停下。',
   slot: '員編轉輪，轉輪數 = 員編長度。第一下轉動，第二下由左到右逐碼停下（每停一碼顯示還有幾人符合），全部停下才帶出人名。一次抽完時自動連續轉到抽滿。',
   'dept-slot':
-    '左右並排「部門轉盤」與「員編轉輪」。第一下同時轉動；第二下先鎖定左邊的中獎部門；第三下右邊員編轉輪由左到右逐碼停下，最後帶出人名。一次抽完時自動連續抽滿。',
+    '左右並排「部門轉盤」與「員編轉輪」。第一下同時轉動；第二下先鎖定左邊的中獎部門；第三下右邊員編轉輪由左到右逐碼停下，最後帶出人名（僅限連續單抽，每局抽一位）。',
   wheel:
     '第一下轉動，第二下減速停止。盤面放上所有可抽人員（每人一格、大小相同）；人數多時字體縮小，多到看不清時只顯示色塊，中獎者另以大字揭曉。一次抽完時自動連續轉到抽滿。',
   pile: '蓋牌洗牌後分成 3～5 堆，由來賓點選牌堆（或按數字鍵、空白鍵隨機）留下一堆，重複分堆直到剩少量牌，再一張張攤開挑選。約 3 輪選出，每局抽一位。',
@@ -134,6 +134,7 @@ createApp({
       }
       const r = parseInt(p.elimRounds)
       p.elimRounds = ELIM_ROUND_OPTIONS.includes(r) ? r : DEFAULT_ELIM_ROUNDS
+      if (isSingleOnlyStage(p.style)) p.mode = 'single'
       if (!p.id || typeof p.id !== 'string') p.id = genId()
       return p
     }
@@ -359,7 +360,9 @@ createApp({
         roundSize() {
           const r = engine.remaining()
           const p = engine.poolSize()
-          return prize()?.mode === 'all' ? Math.min(r, p) : Math.min(1, r, p)
+          return prize()?.mode === 'all' && !isSingleOnlyStage(prize()?.style)
+            ? Math.min(r, p)
+            : Math.min(1, r, p)
         },
         canDraw() {
           if (engine.remaining() <= 0) {
@@ -960,6 +963,7 @@ createApp({
       stages: STAGES,
       elimRoundOptions: ELIM_ROUND_OPTIONS,
       stageOf,
+      isSingleOnlyStage,
       state,
       isBusy,
       prizeDone,

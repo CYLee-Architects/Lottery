@@ -13,9 +13,9 @@ import LightsStage from './LightsStage.vue'
 export const STAGES = [
   { key: 'classic', label: '經典跳字', component: ClassicStage },
   { key: 'slot', label: '老虎機', component: SlotStage },
-  { key: 'dept-slot', label: '部門老虎機', component: DeptSlotStage },
+  { key: 'dept-slot', label: '部門老虎機', component: DeptSlotStage, singleOnly: true },
   { key: 'wheel', label: '幸運轉盤', component: WheelStage },
-  { key: 'pile', label: '選堆', component: PileStage },
+  { key: 'pile', label: '選堆', component: PileStage, singleOnly: true },
   { key: 'elimination', label: '淘汰制', component: EliminationStage },
   { key: 'lights', label: '跑燈', component: LightsStage },
   { key: 'flip', label: '翻牌', component: FlipStage },
@@ -32,4 +32,8 @@ export function normalizeStageKey(key) {
 
 export function stageOf(key) {
   return STAGES.find((s) => s.key === normalizeStageKey(key)) || STAGES[0]
+}
+
+export function isSingleOnlyStage(key) {
+  return Boolean(stageOf(key).singleOnly)
 }

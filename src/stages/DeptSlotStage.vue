@@ -1,8 +1,7 @@
 <script setup>
-// 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，一次抽一位。
+// 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，僅限連續單抽（每局抽一位）。
 // 第一下同時轉動；第二下先抽出中獎者並停在左邊的部門轉盤；
 // 第三下右邊員編轉輪由左到右逐碼停下，最後帶出中獎者姓名。
-// 一次抽完：第一位手動兩段停止，之後自動連續抽滿。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 
@@ -27,7 +26,6 @@ const matchInfo = ref(null) // { dept, prefix, rest, count }
 const revealed = ref(null) // { id, dept, name }
 let stopLoop = null
 
-const isAll = computed(() => props.prize.mode === 'all' && props.prize.count > 1)
 const lastWinner = computed(() => props.winners[props.winners.length - 1] || null)
 const idLength = computed(() => {
   const sample = props.pool[0]?.id || lastWinner.value?.id || ''
@@ -192,19 +190,6 @@ async function landId() {
   ctx.commit([winner], { big: props.prize.count === 1 })
 }
 
-async function chain() {
-  const { ctx } = props
-  while (ctx.remaining() > 0 && ctx.poolSize() > 0) {
-    phase.value = 'chaining'
-    await kit.sleep(1800)
-    spin()
-    await kit.sleep(900)
-    await landDept()
-    await kit.sleep(700)
-    await landId()
-  }
-}
-
 async function press() {
   const { ctx } = props
   if (phase.value === 'idle') {
@@ -219,7 +204,6 @@ async function press() {
   } else if (phase.value === 'dept-locked') {
     phase.value = 'id-stopping'
     await landId()
-    if (isAll.value) await chain()
     phase.value = 'idle'
     ctx.setBusy(false)
   }

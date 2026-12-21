@@ -1,4 +1,4 @@
-import { DEFAULT_STAGE, STAGES, normalizeStageKey } from '../stages/index.js'
+import { DEFAULT_STAGE, STAGES, isSingleOnlyStage, normalizeStageKey } from '../stages/index.js'
 
 // 獎項 CSV 欄位別名（支援中英文與常見寫法，不分大小寫與空白）
 const HEADER_ALIASES = {
@@ -179,13 +179,14 @@ export function parsePrizesCSV(raw) {
       elimRounds = r
     }
 
+    const style = parseStage(record.style)
     prizes.push({
       name,
       reward: record.reward || '',
       count,
-      mode: parseMode(record.mode),
+      mode: isSingleOnlyStage(style) ? 'single' : parseMode(record.mode),
       allowRepeat: repeat.value,
-      style: parseStage(record.style),
+      style,
       ...(elimRounds !== undefined ? { elimRounds } : {}),
       bgUrl: record.bgUrl || '',
     })
