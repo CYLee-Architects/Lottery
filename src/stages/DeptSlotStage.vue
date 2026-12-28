@@ -1,7 +1,7 @@
 <script setup>
 // 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，僅限連續單抽（每局抽一位）。
-// 第一下同時轉動；第二下先抽出中獎者並停在左邊的部門轉盤；
-// 第三下右邊員編轉輪由左到右逐碼停下，最後帶出中獎者姓名。
+// 第一下同時轉動；第二下抽出中獎者，左邊部門轉盤先停下，
+// 接著右邊員編轉輪自動由左到右逐碼停下，最後帶出中獎者姓名。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 
@@ -13,9 +13,10 @@ const CHAR_SPEED = 14 // 員編轉輪每秒經過的字元數
 const DEPT_SPEED = 10 // 部門轉盤每秒經過的部門數
 const DEPT_STOP_MS = 1400
 const ID_STOP_MS = 1300
+const DEPT_HOLD_MS = 700 // 部門鎖定後、員編開始停下前的停頓
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
 
-// idle | spinning | dept-stopping | dept-locked | id-stopping | chaining
+// idle | spinning | dept-stopping | dept-locked | id-stopping
 const phase = ref('idle')
 const deptList = ref(['—'])
 const deptReel = ref({ pos: 0, state: 'idle', speed: DEPT_SPEED })
@@ -46,11 +47,10 @@ const deptMatchCount = computed(() =>
 watchEffect(() => {
   const map = {
     idle: '按 [空白鍵] 開始轉動',
-    spinning: '按 [空白鍵] 先揭曉部門',
+    spinning: '按 [空白鍵] 揭曉部門與得主',
     'dept-stopping': '部門鎖定中…',
-    'dept-locked': '按 [空白鍵] 揭曉員編與得主',
+    'dept-locked': '部門已鎖定，接著揭曉員編…',
     'id-stopping': '員編轉輪停止中…',
-    chaining: '連續抽獎中…',
   }
   props.ctx.setHint(map[phase.value] || '')
 })
@@ -201,7 +201,7 @@ async function press() {
     phase.value = 'dept-stopping'
     await landDept()
     phase.value = 'dept-locked'
-  } else if (phase.value === 'dept-locked') {
+    await kit.sleep(DEPT_HOLD_MS)
     phase.value = 'id-stopping'
     await landId()
     phase.value = 'idle'
@@ -285,8 +285,8 @@ defineExpose({ press })
         <b class="mono">{{ matchInfo.prefix }}{{ ' _'.repeat(matchInfo.rest) }}</b>
         的還有 <b>{{ matchInfo.count }}</b> 人
       </div>
-      <div v-else-if="phase === 'dept-locked'" class="match">
-        中獎部門：<b>{{ lockedDept }}</b>（共 <b>{{ deptMatchCount }}</b> 人）— 再按 [空白鍵] 揭曉員編
+      <div v-else-if="lockedDept" class="match">
+        中獎部門：<b>{{ lockedDept }}</b>（共 <b>{{ deptMatchCount }}</b> 人）
       </div>
       <div v-else-if="phase === 'dept-stopping'" class="match">正在鎖定中獎部門…</div>
       <div v-else-if="phase === 'spinning'" class="match">部門與員編轉動中…</div>
