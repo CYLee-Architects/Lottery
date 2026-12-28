@@ -505,6 +505,15 @@ createApp({
     // 抽獎模式中：Esc 離開
     // 抽獎模式中：空白鍵 / Enter 抽獎；PageUp / PageDown 上一個 / 下一個獎項
     const ACTION_KEYS = ['Space', 'Enter', 'NumpadEnter']
+    const ACTION_COOLDOWN_MS = 500
+    let lastActionAt = 0
+
+    function canTriggerAction() {
+      const now = performance.now()
+      if (now - lastActionAt < ACTION_COOLDOWN_MS) return false
+      lastActionAt = now
+      return true
+    }
 
     function isTyping(el) {
       const tag = el?.tagName
@@ -527,7 +536,7 @@ createApp({
         } else if (ACTION_KEYS.includes(e.code)) {
           e.preventDefault()
           if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur()
-          if (!e.repeat) previewPress()
+          if (!e.repeat && canTriggerAction()) previewPress()
         } else if (!e.repeat && previewStageRef.value?.key?.(e.code)) {
           e.preventDefault()
         }
@@ -546,8 +555,8 @@ createApp({
         // 避免焦點停在按鈕上時，按鍵同時觸發按鈕點擊
         e.preventDefault()
         if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur()
-        // 按住不放的自動重複不視為新的操作
-        if (e.repeat) return
+        // 按住不放的自動重複與短時間內的連續誤觸不視為新的操作
+        if (e.repeat || !canTriggerAction()) return
         stageRef.value?.press()
       } else if (e.code === 'PageUp') {
         e.preventDefault()
