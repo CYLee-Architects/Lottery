@@ -662,6 +662,19 @@ createApp({
       }
       req.catch(() => notify('瀏覽器未允許全螢幕，以視窗模式抽獎（按 Esc 離開）'))
     }
+    // 設定頁獎項旁的播放鍵：切換到該獎項並直接進入抽獎畫面。
+    // 目前獎項的抽獎還在進行中（例如翻牌已發牌）時不切換，回到該獎項，與 PageUp / PageDown 一致
+    function startPrize(i) {
+      if (!state.prizes[i]) return
+      const blocked = i !== state.currentIndex && isBusy.value
+      if (!blocked) state.currentIndex = i
+      enterPresentation()
+      // 進入抽獎模式時會清掉提示訊息，所以等切換完成後再顯示
+      if (blocked && isPresenting.value) {
+        const name = activePrize.value?.name || ''
+        nextTick(() => notify(`「${name}」的抽獎尚未完成，先回到該獎項`))
+      }
+    }
     function exitPresentation() {
       isPresenting.value = false
       if (document.fullscreenElement) document.exitFullscreen?.()
@@ -1119,6 +1132,7 @@ createApp({
       resetPreview,
       previewPress,
       enterPresentation,
+      startPrize,
       exitPresentation,
       resetSystem,
       clearResults,

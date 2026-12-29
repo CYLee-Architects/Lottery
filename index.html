@@ -314,7 +314,7 @@
                     <th class="pb-3 w-32 text-center">允許重複中獎</th>
                     <th class="pb-3 w-56">動畫樣式</th>
                     <th class="pb-3">背景圖 URL</th>
-                    <th class="pb-3 w-12"></th>
+                    <th class="pb-3 w-20"></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
@@ -449,7 +449,15 @@
                         >圖片讀取失敗，請確認路徑或網址
                       </div>
                     </td>
-                    <td class="text-right">
+                    <td class="text-right whitespace-nowrap">
+                      <button
+                        @click="startPrize(i)"
+                        :title="`直接進入「${p.name || '(未命名)'}」的抽獎畫面`"
+                        aria-label="進入此獎項的抽獎畫面"
+                        class="w-8 h-8 rounded-full text-yellow-300 hover:text-black hover:bg-yellow-400 transition"
+                      >
+                        <bx-icon name="bx-play"></bx-icon>
+                      </button>
                       <button
                         @click="removePrize(i)"
                         :title="prizeHasRecords(p) ? '此獎項已有中獎紀錄（含作廢），不能刪除' : '刪除此獎項'"
