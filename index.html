@@ -314,7 +314,7 @@
                     <th class="pb-3 w-32 text-center">允許重複中獎</th>
                     <th class="pb-3 w-56">動畫樣式</th>
                     <th class="pb-3">背景圖 URL</th>
-                    <th class="pb-3 w-20"></th>
+                    <th class="pb-3 w-28"></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
@@ -457,6 +457,15 @@
                         class="w-8 h-8 rounded-full text-yellow-300 hover:text-black hover:bg-yellow-400 transition"
                       >
                         <bx-icon name="bx-play"></bx-icon>
+                      </button>
+                      <button
+                        @click="redrawPrize(p)"
+                        :disabled="!prizeWonCount(p)"
+                        :title="prizeWonCount(p) ? `清除「${p.name || '(未命名)'}」的中獎紀錄並重抽` : '此獎項尚無中獎紀錄'"
+                        aria-label="清除此獎項的中獎紀錄並重抽"
+                        class="w-8 h-8 rounded-full text-sky-300 hover:text-white hover:bg-sky-500/30 transition disabled:opacity-25 disabled:pointer-events-none"
+                      >
+                        <bx-icon name="bx-reset"></bx-icon>
                       </button>
                       <button
                         @click="removePrize(i)"
@@ -765,6 +774,7 @@
               <table class="w-full text-left">
                 <thead class="bg-white/10 text-xs text-white/50 uppercase tracking-widest">
                   <tr>
+                    <th class="p-6 w-16 text-center">#</th>
                     <th class="p-6">獎項名稱</th>
                     <th class="p-6">員編</th>
                     <th class="p-6">部門</th>
@@ -779,6 +789,7 @@
                     :key="res.id"
                     :class="['hover:bg-white/5 transition', { 'result-voided': res.voided }]"
                   >
+                    <td class="p-6 text-center font-bold opacity-50">{{ resultPrizeNo(res) || '—' }}</td>
                     <td class="p-6 font-bold text-yellow-400">{{ resultPrizeName(res) }}</td>
                     <td class="p-6 font-mono text-sm opacity-70">{{ res.winnerId }}</td>
                     <td class="p-6 text-sm opacity-80">{{ res.winnerDept || '—' }}</td>
@@ -960,9 +971,15 @@
                       </td>
                     </tr>
                     <tr>
+                      <td>播放 / 重置</td>
+                      <td>
+                        ▶ 直接切換到該獎項並進入抽獎畫面；重置鍵清除該獎項的中獎紀錄（作廢紀錄保留），名額回流可重抽，確認後才執行。
+                      </td>
+                    </tr>
+                    <tr>
                       <td>開始後鎖定</td>
                       <td>
-                        獎項一旦開始抽獎（已有中獎者或抽獎進行中），「允許重複中獎」「動畫樣式」「抽獎模式」即鎖定，名額不能少於已中獎人數；在抽獎畫面按「重抽」清除此獎項紀錄後才能修改。
+                        獎項一旦開始抽獎（已有中獎者或抽獎進行中），「允許重複中獎」「動畫樣式」「抽獎模式」即鎖定，名額不能少於已中獎人數；按獎項右側的重置鍵（或抽獎畫面的「重抽」）清除此獎項紀錄後才能修改。
                       </td>
                     </tr>
                   </tbody>
@@ -1086,10 +1103,10 @@
               <section id="m-results">
                 <h3>八、中獎清單與匯出</h3>
                 <ul>
-                  <li>「中獎清單」頁籤列出所有中獎紀錄：獎項名稱、員編、部門、中獎人員與抽出時間。</li>
+                  <li>「中獎清單」頁籤列出所有中獎紀錄：獎項編號（獎項清單中的順序）、獎項名稱、員編、部門、中獎人員與抽出時間。</li>
                   <li>
                     按「匯出 CSV 名單」下載 CSV，可用 Excel
-                    開啟（欄位：獎項名稱、獎品內容、員編、部門、中獎人員、狀態、抽出時間戳）。
+                    開啟（欄位：獎項編號、獎項名稱、獎品內容、員編、部門、中獎人員、狀態、抽出時間戳）。
                   </li>
                   <li>
                     作廢重抽的紀錄不會刪除，在清單中反灰並標上「作廢重抽」，CSV

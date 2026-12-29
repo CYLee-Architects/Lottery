@@ -344,12 +344,13 @@ createApp({
     function prizeWonCount(p) {
       return state.results.filter((r) => r.prizeId === p.id && !r.voided).length
     }
-    function isPrizeStarted(p) {
-      if (!p) return false
-      const key = `${p.id}-${p.style}-${stageEpoch.value}-${prizeEpoch[p.id] || 0}`
-      return prizeWonCount(p) > 0 || !!stageBusy[key]
+    function isPrizeBusy(p) {
+      return !!p && !!stageBusy[`${p.id}-${p.style}-${stageEpoch.value}-${prizeEpoch[p.id] || 0}`]
     }
-    const PRIZE_LOCKED_TIP = '此獎項已開始抽獎，已鎖定；在抽獎畫面按「重抽」清除此獎項紀錄後才能修改'
+    function isPrizeStarted(p) {
+      return !!p && (prizeWonCount(p) > 0 || isPrizeBusy(p))
+    }
+    const PRIZE_LOCKED_TIP = '此獎項已開始抽獎，已鎖定；按右側重置鍵（或抽獎畫面的「重抽」）清除此獎項紀錄後才能修改'
     function clampPrizeCount(p) {
       p.count = Math.max(1, prizeWonCount(p), parseInt(p.count) || 1)
     }
@@ -357,6 +358,11 @@ createApp({
     // 中獎紀錄顯示的獎項名稱：以目前獎項名稱為準（獎項已刪除則用抽獎當時的名稱）
     function resultPrizeName(r) {
       return state.prizes.find((p) => p.id === r.prizeId)?.name ?? r.prizeName
+    }
+    // 中獎紀錄對應的獎項編號（獎項清單中的順序，從 1 開始；獎項已不存在時為空）
+    function resultPrizeNo(r) {
+      const i = state.prizes.findIndex((p) => p.id === r.prizeId)
+      return i >= 0 ? i + 1 : ''
     }
 
     // --- 抽獎舞台 ---
@@ -866,9 +872,15 @@ createApp({
       resolve?.(ok)
     }
 
-    async function confirmRedraw() {
-      const p = activePrize.value
+    // 抽獎畫面的「重抽」：清除目前獎項的紀錄
+    function confirmRedraw() {
+      return redrawPrize(activePrize.value)
+    }
+    // 清除單一獎項的中獎紀錄並重抽（抽獎畫面「重抽」與設定頁獎項旁的重置鍵共用）
+    async function redrawPrize(p) {
       if (!p) return
+      if (isPrizeBusy(p)) return notify(`「${p.name}」的抽獎尚未完成，無法重抽`)
+      if (!prizeWonCount(p)) return notify(`「${p.name}」目前沒有中獎紀錄`)
       const ok = await askConfirm({
         title: '清除此獎項並重抽？',
         message: `將清除「${p.name}」目前的所有中獎紀錄，名額回流後可重新抽獎。`,
@@ -1026,11 +1038,12 @@ createApp({
         if (/^[=+\-@]/.test(t)) t = "'" + t
         return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
       }
-      let content = '\ufeff獎項名稱,獎品內容,員編,部門,中獎人員,狀態,抽出時間戳(Timestamp)\n'
+      let content = '\ufeff獎項編號,獎項名稱,獎品內容,員編,部門,中獎人員,狀態,抽出時間戳(Timestamp)\n'
       state.results.forEach((r) => {
         const prize = state.prizes.find((p) => p.id === r.prizeId)
         content +=
           [
+            resultPrizeNo(r),
             prize?.name ?? r.prizeName,
             prize?.reward || '',
             r.winnerId,
@@ -1108,6 +1121,8 @@ createApp({
       bgStatus,
       onBgLoad,
       confirmRedraw,
+      redrawPrize,
+      resultPrizeNo,
       voidWinnerOnStage,
       voidResult,
       restoreResult,
