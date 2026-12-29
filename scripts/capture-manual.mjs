@@ -21,7 +21,8 @@ const BROWSERS = [
   '/usr/bin/google-chrome',
 ]
 
-// 示範名單：60 位虛構人員
+// 示範名單：60 位虛構人員（員編,部門,姓名）
+const DEPTS = ['設計部', '業務部', '工程部', '行政部', '財務部']
 const SURNAMES = '陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周'
 const GIVEN = [
   '志明',
@@ -40,7 +41,7 @@ const GIVEN = [
 const people = Array.from({ length: 60 }, (_, i) => {
   const name =
     SURNAMES[(i * 7) % SURNAMES.length] + GIVEN[(i * 5 + Math.floor(i / 12)) % GIVEN.length]
-  return `E${String(i + 1).padStart(3, '0')},${name}`
+  return `E${String(i + 1).padStart(3, '0')},${DEPTS[i % DEPTS.length]},${name}`
 })
 
 // 每種樣式一個獎項，keys 為按鍵 / 等待的劇本，最後截圖
@@ -65,6 +66,17 @@ const SHOTS = [
     steps: [
       ['Space', 900],
       ['Space', 11000],
+    ],
+  },
+  {
+    style: 'dept-slot',
+    name: '特獎',
+    reward: '筆記型電腦',
+    count: 1,
+    mode: 'single',
+    steps: [
+      ['Space', 900],
+      ['Space', 10000],
     ],
   },
   {

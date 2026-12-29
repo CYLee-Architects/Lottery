@@ -11,7 +11,12 @@ import {
 } from 'vue'
 import './style.css'
 import { sample, shuffle } from './lib/random.js'
-import { parseParticipants } from './lib/participants.js'
+import {
+  parseParticipants,
+  isLegacyTwoColumn,
+  upgradeLegacyList,
+  LEGACY_DEPT,
+} from './lib/participants.js'
 import { parsePrizesCSV, buildSamplePrizeCsv } from './lib/prizes.js'
 import { toImageUrl, cssImageUrl } from './lib/image-url.js'
 import { sfx, setSoundEnabled } from './lib/sound.js'
@@ -171,6 +176,11 @@ createApp({
       delete state.config.idLength // 舊版的「員編長度」設定，已改為依名單自動判斷
       state.prizes = normalizePrizes(state.prizes)
       if (!Array.isArray(state.results)) state.results = []
+      // 舊版兩欄名單（員編,姓名）自動轉成三欄，部門填「未分部門」
+      if (typeof state.rawParticipants === 'string' && isLegacyTwoColumn(state.rawParticipants)) {
+        state.rawParticipants = upgradeLegacyList(state.rawParticipants)
+        notify(`已將舊版兩欄名單轉為三欄格式，部門暫填「${LEGACY_DEPT}」`)
+      }
       // 存檔中的獎項位置若超出範圍（例如曾刪除獎項），回到第一個獎項
       if (!(state.currentIndex >= 0 && state.currentIndex < state.prizes.length)) {
         state.currentIndex = 0
@@ -265,6 +275,14 @@ createApp({
       const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 22
       el.scrollTop = Math.max(0, (lineNo - 1) * lineHeight - el.clientHeight / 2)
       listScrollTop.value = el.scrollTop
+    }
+
+    // 貼上舊版兩欄名單時，提供一鍵轉成三欄
+    const isLegacyList = computed(() => isLegacyTwoColumn(state.rawParticipants))
+    function upgradeParticipants() {
+      if (isListLocked.value || !isLegacyList.value) return
+      state.rawParticipants = upgradeLegacyList(state.rawParticipants)
+      notify(`已轉為三欄格式，部門暫填「${LEGACY_DEPT}」，可再自行修改`)
     }
 
     function shuffleParticipants() {
@@ -783,7 +801,11 @@ createApp({
         if (data?.type !== SETTINGS_FILE_TYPE || !Array.isArray(data.prizes)) {
           return alert('匯入失敗：這不是本抽獎系統匯出的設定檔')
         }
-        const people = parseParticipants(String(data.rawParticipants || '')).people.length
+        // 舊版設定檔的兩欄名單（員編,姓名）自動轉成三欄
+        const rawText = String(data.rawParticipants || '')
+        const legacy = isLegacyTwoColumn(rawText)
+        const rawList = legacy ? upgradeLegacyList(rawText) : rawText
+        const people = parseParticipants(rawList).people.length
         const prizes = normalizePrizes(
           data.prizes.map((p) => ({ ...p, count: parseInt(p?.count) || 1 })),
         )
@@ -793,6 +815,7 @@ createApp({
           `・參與人員 ${people} 人`,
           `・獎項 ${prizes.length} 個`,
           `・中獎紀錄 ${results.length} 筆`,
+          ...(legacy ? [`・名單為舊版兩欄格式，將自動轉為三欄（部門暫填「${LEGACY_DEPT}」）`] : []),
           '',
           '目前的名單、獎項、系統設定與中獎紀錄將被覆蓋。',
         ]
@@ -800,7 +823,7 @@ createApp({
           msg.push(`⚠️ 目前有 ${state.results.length} 筆中獎紀錄，匯入後將被取代！`)
         }
         if (!confirm(msg.join('\n'))) return
-        state.rawParticipants = String(data.rawParticipants || '')
+        state.rawParticipants = rawList
         state.prizes = prizes
         state.config = { ...defaultState.config, ...(data.config || {}) }
         delete state.config.idLength
@@ -1050,6 +1073,9 @@ createApp({
       usesSlot,
       isListLocked,
       shuffleParticipants,
+      isLegacyList,
+      upgradeParticipants,
+      legacyDept: LEGACY_DEPT,
       availablePool,
       activePrize,
       currentWinners,

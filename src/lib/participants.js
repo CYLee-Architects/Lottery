@@ -61,3 +61,33 @@ export function parseParticipants(raw) {
 
   return { people, errors }
 }
+
+// 舊版名單為兩欄「員編,姓名」：每一行（標題列除外）都只有一個分隔符號
+const HEADER_NAME = /^(姓名|名稱|顯示名稱|name)$/i
+export const LEGACY_DEPT = '未分部門'
+
+export function isLegacyTwoColumn(raw) {
+  const lines = (raw || '').split(/\r?\n/).filter((l) => l.trim())
+  if (!lines.length) return false
+  return lines.every((l) => (l.match(/[,，\t]/g) || []).length === 1)
+}
+
+// 舊版兩欄名單轉成三欄：部門填入「未分部門」，標題列改為「員編,部門,姓名」
+export function upgradeLegacyList(raw, dept = LEGACY_DEPT) {
+  if (!isLegacyTwoColumn(raw)) return raw
+  let first = true
+  return (raw || '')
+    .split(/\r?\n/)
+    .map((text) => {
+      const line = text.trim()
+      if (!line) return text
+      const idx = line.search(SEPARATOR)
+      const sep = line[idx]
+      const id = line.slice(0, idx).trim()
+      const name = line.slice(idx + 1).trim()
+      const isHeader = first && HEADER_ID.test(id) && HEADER_NAME.test(name)
+      first = false
+      return isHeader ? `${id}${sep}部門${sep}${name}` : `${id}${sep}${dept}${sep}${name}`
+    })
+    .join('\n')
+}
