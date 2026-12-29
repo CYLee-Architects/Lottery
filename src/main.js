@@ -379,7 +379,10 @@ createApp({
       // 按鈕不顯示下一個獎項的名稱，也不因是否為最後一個獎項而改變，
       // 避免台下從畫面察覺還有沒有加碼獎項。
       if (prizeDone.value) return '本獎項已抽完'
-      return stageHints[stageKey.value] || ''
+      // 抽獎畫面不顯示「按 [空白鍵] 開始 / 停止」這類操作提示（主持人已熟悉操作），
+      // 只保留給台下看的狀態與點選說明（例如「揭曉中…」「請選一堆」）；設定頁預覽仍顯示完整提示
+      const text = stageHints[stageKey.value] || ''
+      return text.startsWith('按 [空白鍵]') ? '' : text
     })
     const prizeDone = computed(() => {
       const p = activePrize.value

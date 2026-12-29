@@ -156,7 +156,11 @@ defineExpose({ press })
               </div>
             </div>
           </div>
-          <div class="pid">{{ r.state === 'lock' ? r.person.id : ' ' }}</div>
+          <div class="pid">
+            <template v-if="r.state === 'lock'">
+              <span v-if="r.person.dept" class="dept">{{ r.person.dept }}</span>{{ r.person.id }}
+            </template>
+          </div>
         </div>
       </template>
       <template v-else>
@@ -173,7 +177,11 @@ defineExpose({ press })
               <div class="row">&nbsp;</div>
             </div>
           </div>
-          <div class="pid">{{ r.person ? r.person.id : ' ' }}</div>
+          <div class="pid">
+            <template v-if="r.person">
+              <span v-if="r.person.dept" class="dept">{{ r.person.dept }}</span>{{ r.person.id }}
+            </template>
+          </div>
         </div>
       </template>
     </div>
@@ -275,6 +283,14 @@ defineExpose({ press })
   letter-spacing: 0.1em;
   color: var(--muted);
   min-height: 1.2em;
+}
+/* 中獎者部門：顯示在員編前面，比員編醒目 */
+.pid .dept {
+  margin-right: 0.8em;
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #fff;
 }
 @keyframes pop {
   from {

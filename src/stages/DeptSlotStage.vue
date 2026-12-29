@@ -211,7 +211,7 @@ defineExpose({ press })
 
 <template>
   <div class="slot-root flex-1 flex flex-col items-center justify-center gap-[2.5cqw] min-h-0">
-    <div class="dual-reels">
+    <div class="dual-reels" :style="{ '--n': idLength }">
       <!-- 左邊：部門轉盤 -->
       <div class="wheel-group">
         <div class="wheel-label">部門</div>
@@ -236,7 +236,7 @@ defineExpose({ press })
           >
             <div class="strip">
               <div class="ch dept-ch">&nbsp;</div>
-              <div class="ch dept-ch mid">{{ idleDept }}</div>
+              <div :class="['ch dept-ch mid', idleDept === '?' ? 'q' : '']">{{ idleDept }}</div>
               <div class="ch dept-ch">&nbsp;</div>
               <div class="ch dept-ch">&nbsp;</div>
             </div>
@@ -247,7 +247,7 @@ defineExpose({ press })
       <!-- 右邊：原本員編老虎機轉輪 -->
       <div class="wheel-group">
         <div class="wheel-label">員編</div>
-        <div class="reels" :style="{ '--n': idLength }">
+        <div class="reels">
           <template v-if="reels.length && phase !== 'idle'">
             <div v-for="(r, i) in reels" :key="i" :class="['reel id-reel', r.state]">
               <div class="strip" :style="{ transform: `translateY(${offsetOf(r)}%)` }">
@@ -357,8 +357,13 @@ defineExpose({ press })
 .id-reel {
   width: min(7.5cqw, calc(50cqw / var(--n, 4)));
 }
-.id-reel .ch.mid {
+.id-reel .ch.mid,
+.dept-ch.mid.q {
   font-size: min(6.5cqw, calc(44cqw / var(--n, 4)));
+}
+/* 待機時部門的問號與員編的問號同字型、同大小 */
+.dept-ch.mid.q {
+  font-family: Consolas, 'Courier New', monospace;
 }
 .strip {
   position: absolute;
