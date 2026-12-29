@@ -110,22 +110,9 @@
                   格式：每行「員編,部門,姓名」，員編不可重複（部門、姓名可重複）。
                   可直接從 Excel 複製三欄貼上。
                 </p>
-                <label class="flex items-center gap-2 text-xs mb-3 opacity-80">
-                  員編長度（老虎機轉輪用）
-                  <select
-                    v-model.number="state.config.idLength"
-                    :disabled="isListLocked"
-                    class="bg-black/30 border border-white/15 rounded-lg px-2 py-0.5 outline-none disabled:opacity-40"
-                  >
-                    <option :value="3">3 碼</option>
-                    <option :value="4">4 碼</option>
-                    <option :value="5">5 碼</option>
-                  </select>
-                  <span class="opacity-60"
-                    >{{ usesSlot ? '有獎項使用老虎機，名單 ID 須符合此長度（英數字）' :
-                    '目前沒有獎項使用老虎機' }}</span
-                  >
-                </label>
+                <p v-if="usesSlot" class="text-[11px] opacity-50 mb-3 -mt-1">
+                  有獎項使用老虎機：員編須為英數字（最多 8 碼），轉輪數 = 最長的員編字數，較短的員編前面補 0。
+                </p>
                 <div
                   :class="['list-editor', isListLocked ? 'locked' : participantErrors.length ? 'has-error' : '']"
                 >
@@ -344,33 +331,54 @@
                       <input
                         v-model.number="p.count"
                         type="number"
-                        min="1"
                         step="1"
                         aria-label="名額"
+                        :min="Math.max(1, prizeWonCount(p))"
+                        :title="prizeWonCount(p) ? `已抽出 ${prizeWonCount(p)} 位，名額不能少於已中獎人數` : ''"
                         class="field field-strong w-20 text-center"
-                        @change="p.count = Math.max(1, parseInt(p.count) || 1)"
+                        @change="clampPrizeCount(p)"
                       />
                     </td>
                     <td>
                       <span v-if="isSingleOnlyStage(p.style)" class="text-xs opacity-50 italic"
                         >僅限連續單抽</span
                       >
-                      <div class="flex gap-4 text-xs" v-else-if="p.count > 1">
+                      <div
+                        v-else-if="p.count > 1"
+                        :class="['flex gap-4 text-xs', isPrizeStarted(p) ? 'opacity-40' : '']"
+                        :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : ''"
+                      >
                         <label class="flex items-center gap-1 cursor-pointer hover:text-white"
-                          ><input type="radio" v-model="p.mode" value="single" /> 連續單抽</label
+                          ><input
+                            type="radio"
+                            v-model="p.mode"
+                            value="single"
+                            :disabled="isPrizeStarted(p)"
+                          />
+                          連續單抽</label
                         >
                         <label class="flex items-center gap-1 cursor-pointer hover:text-white"
-                          ><input type="radio" v-model="p.mode" value="all" /> 一次抽完</label
+                          ><input
+                            type="radio"
+                            v-model="p.mode"
+                            value="all"
+                            :disabled="isPrizeStarted(p)"
+                          />
+                          一次抽完</label
                         >
                       </div>
                       <span v-else class="text-xs opacity-30 italic">自動單抽</span>
                     </td>
                     <td class="text-center">
                       <label
-                        class="inline-flex items-center gap-1 text-xs cursor-pointer hover:text-white"
-                        title="勾選：從全部名單抽（已中過其他獎項者也可抽）；不勾：排除已中過一般獎項的人"
+                        :class="['inline-flex items-center gap-1 text-xs cursor-pointer hover:text-white', isPrizeStarted(p) ? 'opacity-40' : '']"
+                        :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : '勾選：從全部名單抽（已中過其他獎項者也可抽）；不勾：排除已中過一般獎項的人'"
                       >
-                        <input type="checkbox" v-model="p.allowRepeat" />
+                        <input
+                          type="checkbox"
+                          v-model="p.allowRepeat"
+                          :disabled="isPrizeStarted(p)"
+                        />
                         {{ p.allowRepeat ? '可重複' : '不重複' }}
                       </label>
                     </td>
@@ -378,8 +386,10 @@
                       <select
                         v-model="p.style"
                         @change="isSingleOnlyStage(p.style) && (p.mode = 'single')"
+                        :disabled="isPrizeStarted(p)"
+                        :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : ''"
                         aria-label="動畫樣式"
-                        class="field field-sm"
+                        class="field field-sm disabled:opacity-40"
                       >
                         <option v-for="st in stages" :key="st.key" :value="st.key">
                           {{ st.label }}
@@ -433,9 +443,9 @@
                     <td class="text-right">
                       <button
                         @click="removePrize(i)"
-                        title="刪除此獎項"
+                        :title="prizeHasRecords(p) ? '此獎項已有中獎紀錄（含作廢），不能刪除' : '刪除此獎項'"
                         aria-label="刪除此獎項"
-                        class="w-8 h-8 rounded-full text-red-400 hover:text-red-100 hover:bg-red-500/30 transition"
+                        :class="['w-8 h-8 rounded-full text-red-400 hover:text-red-100 hover:bg-red-500/30 transition', prizeHasRecords(p) ? 'opacity-30' : '']"
                       >
                         <bx-icon name="bx-trash"></bx-icon>
                       </button>
@@ -590,8 +600,9 @@
               <select
                 v-model="previewPrize.style"
                 @change="isSingleOnlyStage(previewPrize.style) && (previewPrize.mode = 'single'); $event.target.blur()"
-                class="bg-black/40 border border-white/20 rounded-lg px-2 py-1 text-sm outline-none"
-                title="切換動畫樣式（會同步更新獎項設定）"
+                :disabled="isPrizeStarted(previewPrize)"
+                class="bg-black/40 border border-white/20 rounded-lg px-2 py-1 text-sm outline-none disabled:opacity-40"
+                :title="isPrizeStarted(previewPrize) ? PRIZE_LOCKED_TIP : '切換動畫樣式（會同步更新獎項設定）'"
               >
                 <option v-for="st in stages" :key="st.key" :value="st.key">{{ st.label }}</option>
               </select>
@@ -865,8 +876,10 @@
                     >：一旦有任何中獎紀錄，名單即鎖定不可修改；需要修改時請先按「清空中獎名單」。
                   </li>
                   <li>
-                    <b>員編長度</b>：有獎項使用「老虎機」動畫時，名單中每個 ID 都必須是此長度（3～5
-                    碼）的英數字。
+                    <b>老虎機員編</b>：有獎項使用「老虎機」或「部門老虎機」時，員編須為英數字（最多 8
+                    碼）。轉輪數自動等於名單中最長的員編字數，較短的員編在轉輪上前面補 0（例如最長 5
+                    碼時，<code>E01</code> 顯示為 <code>00E01</code>），中獎紀錄仍保留原本員編；補 0
+                    後若與其他人相同，會標示為錯誤。
                   </li>
                 </ul>
               </section>
@@ -928,7 +941,15 @@
                     </tr>
                     <tr>
                       <td>刪除</td>
-                      <td>按垃圾桶圖示刪除，刪除前會再確認一次。</td>
+                      <td>
+                        按垃圾桶圖示刪除，刪除前會再確認一次。已有中獎紀錄（含作廢）的獎項不能刪除，需先按「清空中獎名單」。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>開始後鎖定</td>
+                      <td>
+                        獎項一旦開始抽獎（已有中獎者或抽獎進行中），「允許重複中獎」「動畫樣式」「抽獎模式」即鎖定，名額不能少於已中獎人數；在抽獎畫面按「重抽」清除此獎項紀錄後才能修改。
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -1018,7 +1039,7 @@
                   </li>
                   <li>切換獎項或離開再進入時，各獎項會保留最後的抽獎畫面。</li>
                   <li>
-                    抽獎進行到一半離開（例如已發牌但還沒翻、淘汰到一半），再次進入時會回到原本的畫面繼續；離開時若動畫還在播放，會在背景播完並照常記錄。
+                    抽獎進行到一半離開（例如已發牌但還沒翻、淘汰到一半），再次進入時會回到原本的畫面繼續；離開時若動畫還在播放，會在背景播完並照常記錄。若在背景播放期間按了「清空中獎名單」或匯入設定檔 / 獎項，該次抽獎作廢、不會記錄。
                   </li>
                 </ul>
               </section>

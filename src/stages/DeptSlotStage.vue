@@ -28,13 +28,10 @@ const revealed = ref(null) // { id, dept, name }
 let stopLoop = null
 
 const lastWinner = computed(() => props.winners[props.winners.length - 1] || null)
-const idLength = computed(() => {
-  const sample = props.pool[0]?.id || lastWinner.value?.id || ''
-  return Math.min(5, Math.max(3, sample.length || 4))
-})
+const idLength = computed(() => props.ctx.idLength())
 const idleDept = computed(() => lastWinner.value?.dept || '?')
 const idleChars = computed(() => {
-  const id = (lastWinner.value?.id || '').toUpperCase()
+  const id = lastWinner.value ? props.ctx.slotId(lastWinner.value.id) : ''
   return Array.from({ length: idLength.value }, (_, i) => id[i] || '?')
 })
 const shownPerson = computed(
@@ -152,7 +149,7 @@ async function landDept() {
 async function landId() {
   const { ctx } = props
   const winner = pendingWinner.value
-  const id = winner.id.toUpperCase()
+  const id = ctx.slotId(winner.id)
   for (let j = 0; j < reels.value.length; j++) {
     const r = reels.value[j]
     const target = Math.max(0, CHARS.indexOf(id[j]))
@@ -179,7 +176,7 @@ async function landId() {
       prefix,
       rest: id.length - prefix.length,
       count: props.pool.filter(
-        (p) => p.dept === winner.dept && p.id.toUpperCase().startsWith(prefix),
+        (p) => p.dept === winner.dept && ctx.slotId(p.id).startsWith(prefix),
       ).length,
     }
     await kit.sleep(j === reels.value.length - 1 ? 500 : 350)
@@ -250,7 +247,7 @@ defineExpose({ press })
       <!-- 右邊：原本員編老虎機轉輪 -->
       <div class="wheel-group">
         <div class="wheel-label">員編</div>
-        <div class="reels">
+        <div class="reels" :style="{ '--n': idLength }">
           <template v-if="reels.length && phase !== 'idle'">
             <div v-for="(r, i) in reels" :key="i" :class="['reel id-reel', r.state]">
               <div class="strip" :style="{ transform: `translateY(${offsetOf(r)}%)` }">
@@ -356,8 +353,12 @@ defineExpose({ press })
 .dept-reel {
   width: 24cqw;
 }
+/* 員編較長（轉輪多）時自動縮窄 */
 .id-reel {
-  width: 7.5cqw;
+  width: min(7.5cqw, calc(50cqw / var(--n, 4)));
+}
+.id-reel .ch.mid {
+  font-size: min(6.5cqw, calc(44cqw / var(--n, 4)));
 }
 .strip {
   position: absolute;

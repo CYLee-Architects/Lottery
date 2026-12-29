@@ -21,6 +21,9 @@ import { STAGES, DEFAULT_STAGE, stageOf, normalizeStageKey, isSingleOnlyStage } 
 
 const STORAGE_KEY = 'lottery_app_v2026_data'
 
+// 老虎機轉輪上的員編：轉成大寫，長度不足時前面補 0
+const padSlotId = (id, len) => String(id ?? '').toUpperCase().padStart(len, '0')
+
 // 使用手冊：各抽獎動畫截圖（1024×768，由 scripts/capture-manual.mjs 產生）與說明
 const MANUAL_SHOTS = import.meta.glob('./assets/manual/*.webp', { eager: true, import: 'default' })
 const MANUAL_STAGE_NOTES = {
@@ -144,7 +147,7 @@ createApp({
       rawParticipants: '',
       prizes: [newPrize({ name: '壹等獎', reward: '神秘獎品' })],
       results: [],
-      config: { theme: 'red', sound: true, effects: true, idLength: 4 },
+      config: { theme: 'red', sound: true, effects: true },
       currentIndex: 0,
     }
 
@@ -165,6 +168,7 @@ createApp({
       }
       // 檢查存檔內容，缺少的欄位補上預設值
       state.config = { ...defaultState.config, ...state.config }
+      delete state.config.idLength // 舊版的「員編長度」設定，已改為依名單自動判斷
       state.prizes = normalizePrizes(state.prizes)
       if (!Array.isArray(state.results)) state.results = []
       // 存檔中的獎項位置若超出範圍（例如曾刪除獎項），回到第一個獎項
@@ -195,22 +199,41 @@ createApp({
     // 參與人員：每行「員編,部門,姓名」，以員編為唯一識別（同名不同人不會互相影響）
     const parsedParticipants = computed(() => parseParticipants(state.rawParticipants))
     const participantsAll = computed(() => parsedParticipants.value.people)
-    // 老虎機 / 部門老虎機需要固定長度、只含英數字的員編；有獎項使用時才檢查
+    // 老虎機 / 部門老虎機：轉輪數 = 名單中最長的員編字數（最多 SLOT_MAX_LEN 碼），
+    // 較短的員編在轉輪上前面補 0 顯示（紀錄仍保留原本員編）。有獎項使用時才檢查員編。
+    const SLOT_MAX_LEN = 8
     const usesSlot = computed(() =>
       state.prizes.some((p) => p.style === 'slot' || p.style === 'dept-slot'),
     )
-    const idLength = computed(() => Math.min(5, Math.max(3, Number(state.config.idLength) || 4)))
+    const slotIdLength = computed(() =>
+      Math.min(
+        SLOT_MAX_LEN,
+        Math.max(1, ...parsedParticipants.value.people.map((p) => p.id.length)),
+      ),
+    )
     const slotIdErrors = computed(() => {
       if (!usesSlot.value) return []
-      const L = idLength.value
-      const re = new RegExp(`^[A-Za-z0-9]{${L}}$`)
-      return parsedParticipants.value.people
-        .filter((p) => !re.test(p.id))
-        .map((p) => ({
-          lineNo: p.lineNo,
-          text: `${p.id},${p.dept},${p.name}`,
-          reason: `老虎機需要 ${L} 碼英數字員編（目前為「${p.id}」）`,
-        }))
+      const L = slotIdLength.value
+      const errors = []
+      const seen = new Map() // 補 0 後的員編 → 行號
+      for (const p of parsedParticipants.value.people) {
+        const text = `${p.id},${p.dept},${p.name}`
+        let reason = ''
+        if (!/^[A-Za-z0-9]+$/.test(p.id)) {
+          reason = `老虎機只支援英數字員編（目前為「${p.id}」）`
+        } else if (p.id.length > SLOT_MAX_LEN) {
+          reason = `老虎機員編最多 ${SLOT_MAX_LEN} 碼（目前為「${p.id}」）`
+        } else {
+          const key = padSlotId(p.id, L)
+          if (seen.has(key)) {
+            reason = `員編前面補 0 後為「${key}」，與第 ${seen.get(key)} 行相同`
+          } else {
+            seen.set(key, p.lineNo)
+          }
+        }
+        if (reason) errors.push({ lineNo: p.lineNo, text, reason })
+      }
+      return errors
     })
     const participantErrors = computed(() =>
       [...parsedParticipants.value.errors, ...slotIdErrors.value].sort(
@@ -219,9 +242,10 @@ createApp({
     )
 
     // 已開始抽獎（有任何中獎紀錄）就鎖定名單，避免抽獎中途名單變動；
-    // 「清空中獎名單」後才解除。名單格式有錯時不鎖定，讓舊資料可以修正。
+    // 「清空中獎名單」後才解除。名單本身格式有錯時不鎖定，讓舊資料可以修正
+    // （只看名單格式；老虎機的員編檢查不影響鎖定，避免中途改動畫樣式就解鎖名單）。
     const isListLocked = computed(
-      () => state.results.length > 0 && participantErrors.value.length === 0,
+      () => state.results.length > 0 && parsedParticipants.value.errors.length === 0,
     )
 
     // 名單編輯框：行號、錯誤行標示、跳到指定行
@@ -296,6 +320,22 @@ createApp({
       return p ? Math.max(0, p.count - won) : 0
     }
 
+    // 獎項已開始抽選：有有效中獎紀錄，或抽獎正在進行中（例如翻牌已發牌、等待點選）。
+    // 開始後鎖定「允許重複中獎」「動畫樣式」「抽獎模式」，名額不能少於已中獎人數；
+    // 按「重抽」清除此獎項紀錄後才解除（作廢的紀錄不算，作廢者本來就不會再被抽到）。
+    function prizeWonCount(p) {
+      return state.results.filter((r) => r.prizeId === p.id && !r.voided).length
+    }
+    function isPrizeStarted(p) {
+      if (!p) return false
+      const key = `${p.id}-${p.style}-${stageEpoch.value}-${prizeEpoch[p.id] || 0}`
+      return prizeWonCount(p) > 0 || !!stageBusy[key]
+    }
+    const PRIZE_LOCKED_TIP = '此獎項已開始抽獎，已鎖定；在抽獎畫面按「重抽」清除此獎項紀錄後才能修改'
+    function clampPrizeCount(p) {
+      p.count = Math.max(1, prizeWonCount(p), parseInt(p.count) || 1)
+    }
+
     // 中獎紀錄顯示的獎項名稱：以目前獎項名稱為準（獎項已刪除則用抽獎當時的名稱）
     function resultPrizeName(r) {
       return state.prizes.find((p) => p.id === r.prizeId)?.name ?? r.prizeName
@@ -346,6 +386,7 @@ createApp({
       record,
       onBusy,
       onHint,
+      idLength,
       quiet = () => false,
     }) {
       const quietSfx = new Proxy(sfx, {
@@ -387,6 +428,9 @@ createApp({
         },
         setBusy: onBusy,
         setHint: onHint,
+        // 老虎機轉輪數，以及補 0 後的轉輪員編（大寫）
+        idLength,
+        slotId: (id) => padSlotId(id, idLength()),
       })
       return engine
     }
@@ -395,13 +439,16 @@ createApp({
     function stageCtxFor(key, prizeId) {
       if (stageCtxCache.has(key)) return stageCtxCache.get(key)
       const prize = () => state.prizes.find((p) => p.id === prizeId)
+      // 清空中獎名單 / 匯入設定檔 / 匯入獎項後，舊舞台在背景播完的抽獎一律作廢，不寫入紀錄
+      const epoch = stageEpoch.value
+      const stale = () => stageEpoch.value !== epoch
       const engine = makeDrawEngine({
         prize,
         pool: () => poolFor(prize()),
         remaining: () => remainingCount(prizeId),
         record(people) {
           const p = prize()
-          if (!p) return
+          if (!p || stale()) return
           const timestamp = Date.now()
           for (const person of people) {
             state.results.push({
@@ -417,7 +464,8 @@ createApp({
         },
         onBusy: (b) => (stageBusy[key] = b),
         onHint: (t) => (stageHints[key] = t),
-        quiet: () => !isPresenting.value,
+        idLength: () => slotIdLength.value,
+        quiet: () => !isPresenting.value || stale(),
       })
       stageCtxCache.set(key, engine)
       return engine
@@ -429,11 +477,11 @@ createApp({
     // --- 抽獎動畫預覽（設定頁）---
     // 以獎項的實際設定（動畫樣式、名額、抽獎模式）模擬抽獎，結果只存在預覽視窗，不寫入中獎紀錄。
     // 名單：使用已輸入的參與人員（忽略正式中獎紀錄）；尚未輸入或格式有誤時使用示範名單。
-    // 示範人員的 ID 長度跟隨「員編長度」設定，老虎機也能預覽
+    // 示範人員的員編為 4 碼英數字，老虎機也能預覽
     const DEMO_DEPTS = ['設計部', '業務部', '行政部', '工程部', '財務部']
     const DEMO_PEOPLE = computed(() =>
       Array.from({ length: 30 }, (_, i) => ({
-        id: 'D' + String(i + 1).padStart(idLength.value - 1, '0'),
+        id: 'D' + String(i + 1).padStart(3, '0'),
         dept: DEMO_DEPTS[i % DEMO_DEPTS.length],
         name: `示範人員 ${String(i + 1).padStart(2, '0')}`,
       })),
@@ -473,6 +521,7 @@ createApp({
       },
       onBusy: (b) => (previewBusy.value = b),
       onHint: (t) => (previewHint.value = t),
+      idLength: () => (previewUsesDemo.value ? 4 : slotIdLength.value),
     })
 
     function resetPreview() {
@@ -754,6 +803,7 @@ createApp({
         state.rawParticipants = String(data.rawParticipants || '')
         state.prizes = prizes
         state.config = { ...defaultState.config, ...(data.config || {}) }
+        delete state.config.idLength
         state.results = results
         state.currentIndex = 0
         stageEpoch.value++
@@ -864,14 +914,22 @@ createApp({
       bgStatus[url] = ok ? 'ok' : 'error'
     }
 
+    // 有中獎紀錄（含作廢）的獎項不能刪除，避免紀錄失去對應獎項而引發爭議
+    function prizeHasRecords(p) {
+      return state.results.some((r) => r.prizeId === p.id)
+    }
     function removePrize(i) {
       const p = state.prizes[i]
       if (!p) return
-      const won = state.results.filter((r) => r.prizeId === p.id).length
-      const msg = [`確定要刪除獎項「${p.name || '(未命名)'}」嗎？`]
-      if (won) msg.push(`⚠️ 此獎項已有 ${won} 筆中獎紀錄，紀錄會保留在中獎清單中。`)
-      if (!confirm(msg.join('\n'))) return
+      if (prizeHasRecords(p)) {
+        return alert(
+          `獎項「${p.name || '(未命名)'}」已有中獎紀錄（含作廢），不能刪除。\n如需刪除，請先按「清空中獎名單」。`,
+        )
+      }
+      if (!confirm(`確定要刪除獎項「${p.name || '(未命名)'}」嗎？`)) return
       state.prizes.splice(i, 1)
+      // 刪除的獎項在目前獎項之前時往前移一格，抽獎畫面仍停在原本的獎項
+      if (i < state.currentIndex) state.currentIndex--
       if (state.currentIndex >= state.prizes.length) state.currentIndex = 0
     }
 
@@ -1037,6 +1095,11 @@ createApp({
       clearResults,
       addPrize,
       removePrize,
+      prizeHasRecords,
+      isPrizeStarted,
+      prizeWonCount,
+      clampPrizeCount,
+      PRIZE_LOCKED_TIP,
       downloadPrizeSampleCSV,
       importPrizesCSV,
       exportCSV,

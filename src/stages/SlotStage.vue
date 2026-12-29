@@ -1,5 +1,6 @@
 <script setup>
-// 老虎機（員編轉輪）：一次抽一位。轉輪數 = 員編長度，每輪在 A–Z、0–9 間轉動。
+// 老虎機（員編轉輪）：一次抽一位。轉輪數 = 名單中最長的員編字數，較短的員編前面補 0；
+// 每輪在 A–Z、0–9 間轉動。
 // 第一下開始轉動；第二下以安全亂數抽出中獎者，轉輪由左到右依序停在其員編上，
 // 每停一碼顯示「還有幾人符合」，全部停下後才帶出人名。
 // 一次抽完：第一位手動停止，之後自動連續轉到抽滿。
@@ -22,13 +23,10 @@ let stopLoop = null
 
 const isAll = computed(() => props.prize.mode === 'all' && props.prize.count > 1)
 const lastWinner = computed(() => props.winners[props.winners.length - 1] || null)
-const idLength = computed(() => {
-  const sample = props.pool[0]?.id || lastWinner.value?.id || ''
-  return Math.min(5, Math.max(3, sample.length || 4))
-})
+const idLength = computed(() => props.ctx.idLength())
 // 待機時顯示上一位中獎者的員編（或問號）
 const idleChars = computed(() => {
-  const id = (lastWinner.value?.id || '').toUpperCase()
+  const id = lastWinner.value ? props.ctx.slotId(lastWinner.value.id) : ''
   return Array.from({ length: idLength.value }, (_, i) => id[i] || '?')
 })
 const shownPerson = computed(
@@ -77,7 +75,7 @@ function spin() {
 async function land() {
   const { ctx } = props
   const [winner] = ctx.decide(1)
-  const id = winner.id.toUpperCase()
+  const id = ctx.slotId(winner.id)
   for (let j = 0; j < reels.value.length; j++) {
     const r = reels.value[j]
     const target = Math.max(0, CHARS.indexOf(id[j]))
@@ -102,7 +100,7 @@ async function land() {
     matchInfo.value = {
       prefix,
       rest: id.length - prefix.length,
-      count: props.pool.filter((p) => p.id.toUpperCase().startsWith(prefix)).length,
+      count: props.pool.filter((p) => ctx.slotId(p.id).startsWith(prefix)).length,
     }
     await kit.sleep(j === reels.value.length - 1 ? 500 : 350)
   }
@@ -143,7 +141,7 @@ defineExpose({ press })
 
 <template>
   <div class="slot-root flex-1 flex flex-col items-center justify-center gap-[2.5cqw] min-h-0">
-    <div class="reels">
+    <div class="reels" :style="{ '--n': idLength }">
       <template v-if="reels.length && phase !== 'idle'">
         <div v-for="(r, i) in reels" :key="i" :class="['reel', r.state]">
           <div class="strip" :style="{ transform: `translateY(${offsetOf(r)}%)` }">
@@ -210,8 +208,9 @@ defineExpose({ press })
   right: -0.6cqw;
   border-right: 1.5cqw solid var(--gold);
 }
+/* 員編較長（轉輪多）時自動縮窄 */
 .reel {
-  width: 9.5cqw;
+  width: min(9.5cqw, calc(76cqw / var(--n, 4)));
   height: 16cqw;
   border-radius: 1.1cqw;
   border: 1px solid var(--line);
@@ -238,7 +237,7 @@ defineExpose({ press })
   color: rgba(255, 255, 255, 0.18);
 }
 .ch.mid {
-  font-size: 8cqw;
+  font-size: min(8cqw, calc(64cqw / var(--n, 4)));
   color: #fff;
 }
 .reel.spin .ch.mid {

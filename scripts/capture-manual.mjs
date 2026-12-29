@@ -229,7 +229,7 @@ for (const [i, shot] of SHOTS.entries()) {
     rawParticipants: people.join('\n'),
     prizes,
     results: [],
-    config: { theme: 'red', sound: false, effects: false, idLength: 4 },
+    config: { theme: 'red', sound: false, effects: false },
     currentIndex: i,
   }
   await evaluate(
