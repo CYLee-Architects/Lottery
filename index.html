@@ -561,14 +561,6 @@
                 </template>
               </div>
               <button
-                v-if="prizeDone && state.prizes.length > 1"
-                @click="nextPrize"
-                class="lt-next"
-              >
-                下一個獎項
-                <bx-icon name="bx-chevron-right" class="ml-1"></bx-icon>
-              </button>
-              <button
                 v-if="!isBusy && currentWinners.length > 0"
                 @click="confirmRedraw"
                 class="lt-redraw"
@@ -1049,7 +1041,7 @@
                 <ul>
                   <li>簡報筆的翻頁鍵即為 PageUp / PageDown，可直接用簡報筆操作。</li>
                   <li>也可以點畫面右上角的上下箭頭切換獎項、點 ✕ 離開。</li>
-                  <li>獎項抽完時，右下角會出現「下一個獎項」按鈕。</li>
+                  <li>獎項抽完時，右下角顯示「本獎項已抽完」；以 <kbd>PageDown</kbd> 或右上角的箭頭切換到下一個獎項。</li>
                   <li>
                     右下角「重抽」會清除本獎項的中獎紀錄並重新抽，按下後會先確認，不會離開全螢幕。
                   </li>
