@@ -152,15 +152,11 @@ defineExpose({ press })
           <div class="window">
             <div class="strip" :style="{ transform: `translateY(${offsetOf(r)}%)` }">
               <div v-for="(p, j) in rowsOf(r)" :key="j" :class="['row', j === 1 ? 'mid' : '']">
-                {{ p.name }}
+                <span v-if="p.dept" class="rdept">{{ p.dept }}</span>{{ p.name }}
               </div>
             </div>
           </div>
-          <div class="pid">
-            <template v-if="r.state === 'lock'">
-              <span v-if="r.person.dept" class="dept">{{ r.person.dept }}</span>{{ r.person.id }}
-            </template>
-          </div>
+          <div class="pid">{{ r.state === 'lock' ? r.person.id : ' ' }}</div>
         </div>
       </template>
       <template v-else>
@@ -172,16 +168,18 @@ defineExpose({ press })
           <div class="window">
             <div class="strip">
               <div class="row">&nbsp;</div>
-              <div class="row mid">{{ r.person ? r.person.name : '?' }}</div>
+              <div class="row mid">
+                <template v-if="r.person"
+                  ><span v-if="r.person.dept" class="rdept">{{ r.person.dept }}</span
+                  >{{ r.person.name }}</template
+                >
+                <template v-else>?</template>
+              </div>
               <div class="row">&nbsp;</div>
               <div class="row">&nbsp;</div>
             </div>
           </div>
-          <div class="pid">
-            <template v-if="r.person">
-              <span v-if="r.person.dept" class="dept">{{ r.person.dept }}</span>{{ r.person.id }}
-            </template>
-          </div>
+          <div class="pid">{{ r.person ? r.person.id : ' ' }}</div>
         </div>
       </template>
     </div>
@@ -284,13 +282,12 @@ defineExpose({ press })
   color: var(--muted);
   min-height: 1.2em;
 }
-/* 中獎者部門：顯示在員編前面，比員編醒目 */
-.pid .dept {
-  margin-right: 0.8em;
-  font-family: inherit;
+/* 轉輪上的部門：顯示在名字前面，字較小 */
+.rdept {
+  margin-right: 0.45em;
+  font-size: 0.55em;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  color: #fff;
+  opacity: 0.75;
 }
 @keyframes pop {
   from {
