@@ -1,7 +1,8 @@
 <script setup>
-// 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，僅限連續單抽（每局抽一位）。
+// 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，每次揭曉一位。
 // 第一下同時轉動；第二下抽出中獎者，左邊部門轉盤先停下，
 // 接著右邊員編轉輪自動由左到右逐碼停下，最後帶出中獎者姓名。
+// 一次抽完：第一位手動停止，之後自動連續轉到抽滿。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 
@@ -16,7 +17,7 @@ const ID_STOP_MS = 1300
 const DEPT_HOLD_MS = 700 // 部門鎖定後、員編開始停下前的停頓
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
 
-// idle | spinning | dept-stopping | dept-locked | id-stopping
+// idle | spinning | dept-stopping | dept-locked | id-stopping | chaining
 const phase = ref('idle')
 const deptList = ref(['—'])
 const deptReel = ref({ pos: 0, state: 'idle', speed: DEPT_SPEED })
@@ -27,6 +28,7 @@ const matchInfo = ref(null) // { dept, prefix, rest, count }
 const revealed = ref(null) // { id, dept, name }
 let stopLoop = null
 
+const isAll = computed(() => props.prize.mode === 'all' && props.prize.count > 1)
 const lastWinner = computed(() => props.winners[props.winners.length - 1] || null)
 const idLength = computed(() => props.ctx.idLength())
 const idleDept = computed(() => lastWinner.value?.dept || '?')
@@ -48,6 +50,7 @@ watchEffect(() => {
     'dept-stopping': '部門鎖定中…',
     'dept-locked': '部門已鎖定，接著揭曉員編…',
     'id-stopping': '員編轉輪停止中…',
+    chaining: '連續抽獎中…',
   }
   props.ctx.setHint(map[phase.value] || '')
 })
@@ -195,14 +198,32 @@ async function press() {
     ctx.setBusy(true)
     spin()
   } else if (phase.value === 'spinning') {
-    phase.value = 'dept-stopping'
-    await landDept()
-    phase.value = 'dept-locked'
-    await kit.sleep(DEPT_HOLD_MS)
-    phase.value = 'id-stopping'
-    await landId()
+    await reveal()
+    if (isAll.value) await chain()
     phase.value = 'idle'
     ctx.setBusy(false)
+  }
+}
+
+// 揭曉一位：部門轉盤先停下，停頓後員編轉輪逐碼停下
+async function reveal() {
+  phase.value = 'dept-stopping'
+  await landDept()
+  phase.value = 'dept-locked'
+  await kit.sleep(DEPT_HOLD_MS)
+  phase.value = 'id-stopping'
+  await landId()
+}
+
+// 一次抽完：自動重新轉動並揭曉下一位，直到名額抽滿或名單用完
+async function chain() {
+  const { ctx } = props
+  while (ctx.remaining() > 0 && ctx.poolSize() > 0) {
+    phase.value = 'chaining'
+    await kit.sleep(1800)
+    spin()
+    await kit.sleep(1000)
+    await reveal()
   }
 }
 
