@@ -368,15 +368,15 @@ select.field {
 select.field option {
   background: #1b1e27;
 }
-/* 獎項清單：每個獎項一張兩行卡片 */
+/* 獎項清單：每個獎項一張三行卡片 */
 .prize-list {
   display: flex;
   flex-direction: column;
 }
 .prize-row {
   display: grid;
-  grid-template-columns: 1.75rem minmax(13rem, 15rem) minmax(0, 1fr) auto;
-  gap: 0.75rem 1rem;
+  grid-template-columns: 1.75rem minmax(14rem, 17rem) minmax(31rem, 1fr) 6.5rem;
+  gap: 0.5rem 1.25rem;
   align-items: start;
   padding: 0.9rem 0.5rem;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
@@ -397,37 +397,56 @@ select.field option {
   font-weight: 700;
   opacity: 0.4;
 }
-.prize-settings {
+.prize-col {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 .prize-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 1.25rem;
-  min-height: 2rem;
-}
-.prize-item {
-  display: flex;
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
+  min-height: 2.1rem;
   font-size: 0.75rem;
+  white-space: nowrap;
 }
-/* 兩行第一個欄位同寬，各獎項的「模式 / 時間」與後面欄位對齊 */
-.prize-line > .prize-item:first-child {
-  width: 15rem;
+.prize-line.items-start {
+  align-items: flex-start;
+}
+.prize-line > select {
+  flex: none;
+}
+.prize-line > select.flex-1 {
+  flex: 1 1 0%;
 }
 .prize-label {
+  width: 2.5rem;
+  flex: none;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.45);
-  white-space: nowrap;
+}
+.prize-style {
+  width: 7rem;
+}
+/* 動畫時間 / 淘汰輪數：固定寬度，讓後面的「單抽 / 一次抽」各獎項對齊 */
+.prize-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 14rem;
+  flex: none;
+  padding-left: 0.25rem;
+}
+.prize-slot label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.prize-slot label + label {
+  margin-left: 0.4rem;
 }
 .prize-actions {
   display: flex;
@@ -435,26 +454,18 @@ select.field option {
   justify-content: flex-end;
   align-items: center;
   gap: 0.35rem 0;
-  width: 6.5rem;
   padding-top: 0.15rem;
 }
 .prize-actions .prize-preview {
   order: 1;
   margin: 0;
 }
-.prize-row input[type='radio'],
-.prize-row input[type='checkbox'] {
-  accent-color: var(--gold);
-  width: 1rem;
-  height: 1rem;
-  cursor: pointer;
-}
-/* 窄螢幕：名稱與名額一行，設定往下排 */
-@media (max-width: 1023px) {
+/* 窄螢幕：名稱欄在上，設定欄移到下方 */
+@media (max-width: 899px) {
   .prize-row {
-    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+    grid-template-columns: 1.75rem minmax(0, 1fr) 6.5rem;
   }
-  .prize-settings {
+  .prize-row > .prize-col + .prize-col {
     grid-column: 2 / -1;
     grid-row: 2;
   }

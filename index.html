@@ -316,19 +316,25 @@
                   </button>
                 </div>
               </div>
-              <!-- 每個獎項一張兩行卡片：第一行抽獎設定，第二行現場氛圍（音樂、背景圖） -->
+              <!-- 每個獎項一張三行卡片：左欄名稱 / 獎品 / 名額與重複中獎；右欄動畫設定、音樂、背景圖 -->
               <div class="prize-list">
                 <div v-for="(p, i) in state.prizes" :key="p.id" class="prize-row">
                   <div class="prize-no">{{ i + 1 }}</div>
-                  <div class="prize-names">
-                    <div class="flex items-center gap-2 mb-2">
-                      <input
-                        v-model="p.name"
-                        placeholder="獎項名稱，例如：頭獎"
-                        aria-label="獎項名稱"
-                        class="prize-name field field-strong flex-1 min-w-0"
-                      />
-                      <label class="flex items-center gap-1 text-xs whitespace-nowrap" title="名額">
+                  <div class="prize-col">
+                    <input
+                      v-model="p.name"
+                      placeholder="獎項名稱，例如：頭獎"
+                      aria-label="獎項名稱"
+                      class="prize-name field field-strong w-full"
+                    />
+                    <input
+                      v-model="p.reward"
+                      placeholder="獎品內容，例如：iPhone 17"
+                      aria-label="獎品內容"
+                      class="field field-sm w-full"
+                    />
+                    <div class="prize-line">
+                      <label class="flex items-center gap-1" title="名額">
                         <input
                           v-model.number="p.count"
                           type="number"
@@ -336,79 +342,40 @@
                           aria-label="名額"
                           :min="Math.max(1, prizeWonCount(p))"
                           :title="prizeWonCount(p) ? `已抽出 ${prizeWonCount(p)} 位，名額不能少於已中獎人數` : ''"
-                          class="field field-strong w-16 text-center"
+                          class="field field-strong w-16 shrink-0 text-center"
                           @change="clampPrizeCount(p)"
                         />
                         <span class="opacity-60">名</span>
                       </label>
+                      <select
+                        v-model="p.allowRepeat"
+                        :disabled="isPrizeStarted(p)"
+                        :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : '可重複中獎：從全部名單抽（已中過其他獎項者也可抽）；不可重複：排除已中過一般獎項的人'"
+                        aria-label="允許重複中獎"
+                        class="field field-sm flex-1 min-w-0 disabled:opacity-40"
+                      >
+                        <option :value="false">不可重複中獎</option>
+                        <option :value="true">可重複中獎</option>
+                      </select>
                     </div>
-                    <input
-                      v-model="p.reward"
-                      placeholder="獎品內容，例如：iPhone 17"
-                      aria-label="獎品內容"
-                      class="field field-sm w-full"
-                    />
                   </div>
-                  <div class="prize-settings">
+                  <div class="prize-col">
                     <div class="prize-line">
-                      <div class="prize-item">
-                        <span class="prize-label">模式</span>
-                        <span v-if="isSingleOnlyStage(p.style)" class="text-xs opacity-50 italic"
-                          >僅限單抽</span
-                        >
-                        <div
-                          v-else-if="p.count > 1"
-                          :class="['flex gap-4 text-xs', isPrizeStarted(p) ? 'opacity-40' : '']"
-                          :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : ''"
-                        >
-                          <label class="flex items-center gap-1 cursor-pointer hover:text-white"
-                            ><input
-                              type="radio"
-                              v-model="p.mode"
-                              value="single"
-                              :disabled="isPrizeStarted(p)"
-                            />
-                            單抽</label
-                          >
-                          <label class="flex items-center gap-1 cursor-pointer hover:text-white"
-                            ><input
-                              type="radio"
-                              v-model="p.mode"
-                              value="all"
-                              :disabled="isPrizeStarted(p)"
-                            />
-                            一次抽</label
-                          >
-                        </div>
-                        <span v-else class="text-xs opacity-30 italic">單抽（名額 1）</span>
-                      </div>
-                      <div class="prize-item">
-                        <label
-                          :class="['inline-flex items-center gap-1 text-xs cursor-pointer hover:text-white', isPrizeStarted(p) ? 'opacity-40' : '']"
-                          :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : '勾選：從全部名單抽（已中過其他獎項者也可抽）；不勾：排除已中過一般獎項的人'"
-                        >
-                          <input
-                            type="checkbox"
-                            v-model="p.allowRepeat"
-                            :disabled="isPrizeStarted(p)"
-                          />
-                          {{ p.allowRepeat ? '可重複' : '不重複' }}
-                        </label>
-                      </div>
-                      <div class="prize-item">
-                        <span class="prize-label">動畫</span>
-                        <select
-                          v-model="p.style"
-                          @change="isSingleOnlyStage(p.style) && (p.mode = 'single')"
-                          :disabled="isPrizeStarted(p)"
-                          :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : ''"
-                          aria-label="動畫樣式"
-                          class="field field-sm disabled:opacity-40"
-                        >
-                          <option v-for="st in stages" :key="st.key" :value="st.key">
-                            {{ st.label }}
-                          </option>
-                        </select>
+                      <span class="prize-label">動畫</span>
+                      <select
+                        v-model="p.style"
+                        @change="isSingleOnlyStage(p.style) && (p.mode = 'single')"
+                        :disabled="isPrizeStarted(p)"
+                        :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : ''"
+                        aria-label="動畫樣式"
+                        class="prize-style field field-sm disabled:opacity-40"
+                      >
+                        <option v-for="st in stages" :key="st.key" :value="st.key">
+                          {{ st.label }}
+                        </option>
+                      </select>
+                      <!-- 依動畫樣式顯示：轉動秒數 / 轉輪間隔，或淘汰輪數（固定寬度，讓後面的抽獎模式對齊） -->
+                      <span class="prize-slot">
                         <select
                           v-if="p.style === 'elimination'"
                           v-model.number="p.elimRounds"
@@ -420,11 +387,6 @@
                             {{ n === 1 ? '1 輪（直接揭曉）' : n + ' 輪' }}
                           </option>
                         </select>
-                      </div>
-                    </div>
-                    <div class="prize-line">
-                      <div class="prize-item">
-                        <span class="prize-label">時間</span>
                         <template v-if="isTimedStage(p.style)">
                           <label
                             class="inline-flex items-center gap-1"
@@ -462,67 +424,86 @@
                             秒
                           </label>
                         </template>
-                        <span v-else class="opacity-30" title="此動畫不需設定時間">—</span>
-                      </div>
-                      <div class="prize-item">
-                        <span class="prize-label">音樂</span>
-                        <select
-                          v-model="p.bgm"
-                          aria-label="背景音樂"
-                          :title="bgmList.length ? '抽獎動畫進行中播放的背景音樂' : '尚未設定背景音樂清單（見 index.html 的 window.LOTTERY_BGM）'"
-                          class="field field-sm max-w-[10rem]"
+                      </span>
+                      <select
+                        v-if="isSingleOnlyStage(p.style) || p.count <= 1"
+                        disabled
+                        :title="isSingleOnlyStage(p.style) ? '此動畫僅限單抽' : '名額 1 時固定單抽'"
+                        aria-label="抽獎模式"
+                        class="prize-mode field field-sm opacity-40"
+                      >
+                        <option>單抽</option>
+                      </select>
+                      <select
+                        v-else
+                        v-model="p.mode"
+                        :disabled="isPrizeStarted(p)"
+                        :title="isPrizeStarted(p) ? PRIZE_LOCKED_TIP : '單抽：每按一次抽一位；一次抽：一次揭曉剩餘名額'"
+                        aria-label="抽獎模式"
+                        class="prize-mode field field-sm disabled:opacity-40"
+                      >
+                        <option value="single">單抽</option>
+                        <option value="all">一次抽</option>
+                      </select>
+                    </div>
+                    <div class="prize-line">
+                      <span class="prize-label">音樂</span>
+                      <select
+                        v-model="p.bgm"
+                        aria-label="背景音樂"
+                        :title="bgmList.length ? '抽獎動畫進行中播放的背景音樂' : '尚未設定背景音樂清單（見 index.html 的 window.LOTTERY_BGM）'"
+                        class="field field-sm flex-1 min-w-0"
+                      >
+                        <option value="">無</option>
+                        <option v-for="b in bgmList" :key="b.url" :value="b.url">
+                          {{ b.name }}
+                        </option>
+                        <option
+                          v-if="p.bgm && !bgmList.some((b) => b.url === p.bgm)"
+                          :value="p.bgm"
                         >
-                          <option value="">無</option>
-                          <option v-for="b in bgmList" :key="b.url" :value="b.url">
-                            {{ b.name }}
-                          </option>
-                          <option
-                            v-if="p.bgm && !bgmList.some((b) => b.url === p.bgm)"
-                            :value="p.bgm"
-                          >
-                            {{ bgmLabel(p.bgm) }}（不在清單中）
-                          </option>
-                        </select>
-                        <button
-                          v-if="p.bgm"
-                          @click="toggleBgmAudition(p.bgm)"
-                          :title="bgmAudition === p.bgm ? '停止試聽' : '試聽背景音樂'"
-                          :class="['ml-2 text-xs font-bold px-3 py-1 rounded-full transition', bgmAudition === p.bgm ? 'bg-yellow-400 text-black' : 'bg-white/15 hover:bg-white/30']"
+                          {{ bgmLabel(p.bgm) }}（不在清單中）
+                        </option>
+                      </select>
+                      <button
+                        v-if="p.bgm"
+                        @click="toggleBgmAudition(p.bgm)"
+                        :title="bgmAudition === p.bgm ? '停止試聽' : '試聽背景音樂'"
+                        :class="['shrink-0 text-xs font-bold px-3 py-1 rounded-full transition', bgmAudition === p.bgm ? 'bg-yellow-400 text-black' : 'bg-white/15 hover:bg-white/30']"
+                      >
+                        <bx-icon
+                          :name="bgmAudition === p.bgm ? 'bx-x' : 'bx-volume-full'"
+                          class="mr-1"
+                        ></bx-icon
+                        >{{ bgmAudition === p.bgm ? '停止' : '試聽' }}
+                      </button>
+                    </div>
+                    <div class="prize-line items-start">
+                      <span class="prize-label pt-2">背景圖</span>
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 w-full">
+                          <img
+                            v-if="toImageUrl(p.bgUrl)"
+                            v-show="bgStatus[toImageUrl(p.bgUrl)] !== 'error'"
+                            :src="toImageUrl(p.bgUrl)"
+                            alt=""
+                            class="w-10 h-6 shrink-0 object-cover rounded border border-white/20"
+                            @load="onBgLoad(toImageUrl(p.bgUrl), true)"
+                            @error="onBgLoad(toImageUrl(p.bgUrl), false)"
+                          />
+                          <input
+                            v-model="p.bgUrl"
+                            placeholder="圖片網址或路徑（可留空）"
+                            aria-label="背景圖網址或路徑"
+                            class="field field-sm w-full"
+                          />
+                        </div>
+                        <div
+                          v-if="toImageUrl(p.bgUrl) && bgStatus[toImageUrl(p.bgUrl)] === 'error'"
+                          class="text-[10px] text-red-300 mt-1"
                         >
-                          <bx-icon
-                            :name="bgmAudition === p.bgm ? 'bx-x' : 'bx-volume-full'"
-                            class="mr-1"
-                          ></bx-icon
-                          >{{ bgmAudition === p.bgm ? '停止' : '試聽' }}
-                        </button>
-                      </div>
-                      <div class="prize-item flex-1 min-w-[11rem]">
-                        <span class="prize-label">背景圖</span>
-                        <div class="flex-1 min-w-0">
-                          <div class="flex items-center gap-2 w-full">
-                            <img
-                              v-if="toImageUrl(p.bgUrl)"
-                              v-show="bgStatus[toImageUrl(p.bgUrl)] !== 'error'"
-                              :src="toImageUrl(p.bgUrl)"
-                              alt=""
-                              class="w-10 h-6 shrink-0 object-cover rounded border border-white/20"
-                              @load="onBgLoad(toImageUrl(p.bgUrl), true)"
-                              @error="onBgLoad(toImageUrl(p.bgUrl), false)"
-                            />
-                            <input
-                              v-model="p.bgUrl"
-                              placeholder="圖片網址或路徑（可留空）"
-                              aria-label="背景圖網址或路徑"
-                              class="field field-sm w-full"
-                            />
-                          </div>
-                          <div
-                            v-if="toImageUrl(p.bgUrl) && bgStatus[toImageUrl(p.bgUrl)] === 'error'"
-                            class="text-[10px] text-red-300 mt-1"
-                          >
-                            <bx-icon name="bx-error" class="mr-1"></bx-icon
-                            >圖片讀取失敗，請確認路徑或網址
-                          </div>
+                          <bx-icon name="bx-error" class="mr-1"></bx-icon
+                          >圖片讀取失敗，請確認路徑或網址
                         </div>
                       </div>
                     </div>
@@ -1160,8 +1141,8 @@
                     <tr>
                       <td>允許重複中獎</td>
                       <td>
-                        不勾選（預設）：已中過其他「不允許重複」獎項的人不會再被抽到。<br />
-                        勾選：從全部名單抽選，適合加碼獎、紅包；中過此類獎項也不影響其他獎項的資格。<br />
+                        選「不可重複中獎」（預設）：已中過其他「不可重複」獎項的人不會再被抽到。<br />
+                        選「可重複中獎」：從全部名單抽選，適合加碼獎、紅包；中過此類獎項也不影響其他獎項的資格。<br />
                         不論哪一種，同一獎項內都不會抽到同一人兩次。
                       </td>
                     </tr>
