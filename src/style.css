@@ -368,19 +368,96 @@ select.field {
 select.field option {
   background: #1b1e27;
 }
-.prize-table input[type='radio'],
-.prize-table input[type='checkbox'] {
+/* 獎項清單：每個獎項一張兩行卡片 */
+.prize-list {
+  display: flex;
+  flex-direction: column;
+}
+.prize-row {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(13rem, 15rem) minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-items: start;
+  padding: 0.9rem 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 1rem;
+  transition: background-color 0.15s;
+}
+.prize-row:first-child {
+  border-top: 0;
+}
+.prize-row:hover,
+.prize-row:focus-within {
+  background: rgba(255, 255, 255, 0.03);
+}
+.prize-no {
+  padding-top: 0.55rem;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  opacity: 0.4;
+}
+.prize-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.prize-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  min-height: 2rem;
+}
+.prize-item {
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+/* 兩行第一個欄位同寬，各獎項的「模式 / 時間」與後面欄位對齊 */
+.prize-line > .prize-item:first-child {
+  width: 15rem;
+}
+.prize-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+.prize-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.35rem 0;
+  width: 6.5rem;
+  padding-top: 0.15rem;
+}
+.prize-actions .prize-preview {
+  order: 1;
+  margin: 0;
+}
+.prize-row input[type='radio'],
+.prize-row input[type='checkbox'] {
   accent-color: var(--gold);
   width: 1rem;
   height: 1rem;
   cursor: pointer;
 }
-.prize-table tbody tr {
-  transition: background-color 0.15s;
-}
-.prize-table tbody tr:hover,
-.prize-table tbody tr:focus-within {
-  background: rgba(255, 255, 255, 0.03);
+/* 窄螢幕：名稱與名額一行，設定往下排 */
+@media (max-width: 1023px) {
+  .prize-row {
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  }
+  .prize-settings {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
 }
 
 /* 參與人員名單：附行號的編輯框 */
