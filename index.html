@@ -229,7 +229,7 @@
                       class="mx-1"
                     ></bx-icon
                     >開始抽獎」進入抽獎畫面；抽獎中 [空白鍵] / [Enter] 抽獎、[PageUp] / [PageDown]
-                    切換獎項、[Esc] 或右上角
+                    切換獎項、[P] 播放 / 淡出頒獎音樂、[Esc] 或右上角
                     <bx-icon name="bx-x" class="mx-0.5"></bx-icon> 離開（簡報筆可直接使用）
                   </p>
                 </div>
@@ -672,6 +672,17 @@
         </main>
 
         <!-- 離開抽獎模式 -->
+        <!-- 頒獎音樂播放中：右上角（離開鍵下方）提示，點一下或按 P 淡出 -->
+        <button
+          v-if="isPresenting && awardPlaying"
+          @click="toggleAward"
+          title="按 P 或點此淡出頒獎音樂"
+          class="fixed top-20 right-4 z-50 flex items-center gap-2 px-4 py-2 rounded-full glass-panel text-sm font-bold opacity-60 hover:opacity-100 transition"
+        >
+          <bx-icon name="bx-volume-full" class="text-yellow-300 animate-pulse"></bx-icon>
+          頒獎音樂
+          <kbd class="px-1.5 rounded bg-white/15 text-xs font-mono">P</kbd>
+        </button>
         <button
           v-if="isPresenting"
           @click="exitPresentation"
@@ -979,7 +990,7 @@
                     <th class="p-6">獎項名稱</th>
                     <th class="p-6">員編</th>
                     <th class="p-6">部門</th>
-                    <th class="p-6">得獎英雄</th>
+                    <th class="p-6">得獎人</th>
                     <th class="p-6 font-mono text-center">抽出時間戳</th>
                     <th class="p-6"></th>
                   </tr>
@@ -1285,6 +1296,15 @@
                       <td>上一個 / 下一個獎項（抽獎進行中會鎖定）</td>
                     </tr>
                     <tr>
+                      <td><kbd>P</kbd></td>
+                      <td>
+                        播放 /
+                        淡出頒獎音樂。揭曉後得獎者上台時按一下播放，頒獎結束再按一下淡出；播放中右上角會顯示提示。
+                        開始下一次抽獎或離開抽獎畫面時會自動淡出。音檔由
+                        <code>index.html</code> 的 <code>window.LOTTERY_AWARD_BGM</code> 指定。
+                      </td>
+                    </tr>
+                    <tr>
                       <td><kbd>Esc</kbd></td>
                       <td>離開抽獎畫面</td>
                     </tr>
@@ -1409,6 +1429,14 @@
       - url：音檔網址，或相對於 index.html 的路徑（音檔不進版控，請自行放到對應位置）
       - volume：選填，0 ~ 1，預設 0.6
     -->
+    <!--
+      頒獎音樂：抽獎畫面揭曉後按 P 播放（循環），再按 P 淡出。
+      - url：音檔網址，或相對於 index.html 的路徑（留空則停用）
+      - volume：選填，0 ~ 1，預設 0.8
+    -->
+    <script>
+      window.LOTTERY_AWARD_BGM = { url: 'media/BGM-Awards.mp3' }
+    </script>
     <script>
       window.LOTTERY_BGM = [
         {

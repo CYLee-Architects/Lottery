@@ -20,7 +20,7 @@ import {
 import { parsePrizesCSV, buildSamplePrizeCsv } from './lib/prizes.js'
 import { toImageUrl, cssImageUrl } from './lib/image-url.js'
 import { sfx, setSoundEnabled } from './lib/sound.js'
-import { loadBgmList, playBgm, stopBgm } from './lib/bgm.js'
+import { loadBgmList, playBgm, stopBgm, awardPlayer, loadAwardBgm } from './lib/bgm.js'
 import { BxIcon } from './lib/icons.js'
 import { confetti, clearConfetti } from './lib/confetti.js'
 import {
@@ -658,6 +658,29 @@ createApp({
       if (url) playBgm(url, bgmOf(url)?.volume ?? 0.6)
       else stopBgm()
     })
+    // 頒獎音樂：抽獎畫面揭曉後按 P 播放，再按 P 淡出（得獎者走上台的時間不固定，由人控制）。
+    // 開始下一次抽獎或離開抽獎畫面時自動淡出，避免與抽獎背景音樂重疊。
+    const awardBgm = loadAwardBgm()
+    const awardPlaying = ref(false)
+    function stopAward() {
+      if (!awardPlaying.value) return
+      awardPlaying.value = false
+      awardPlayer.stop()
+    }
+    async function toggleAward() {
+      if (awardPlaying.value) return stopAward()
+      if (isBusy.value) return // 抽獎動畫進行中不播放（不提示）
+      if (!awardBgm) return notify('尚未設定頒獎音樂（見 index.html 的 window.LOTTERY_AWARD_BGM）')
+      awardPlaying.value = true
+      const ok = await awardPlayer.play(awardBgm.url, awardBgm.volume)
+      if (!ok && awardPlaying.value) {
+        awardPlaying.value = false
+        notify(`頒獎音樂播放失敗，請確認 ${awardBgm.url} 是否存在`)
+      }
+    }
+    watch(isBusy, (busy) => busy && stopAward())
+    watch(isPresenting, (on) => !on && stopAward())
+
     // 離開設定頁、開始抽獎或開啟預覽時結束試聽
     watch([isPresenting, () => previewIndex.value, () => currentView.value], () => {
       bgmAudition.value = ''
@@ -730,6 +753,10 @@ createApp({
       } else if (e.code === 'PageDown') {
         e.preventDefault()
         if (!e.repeat) nextPrize()
+      } else if (e.code === 'KeyP') {
+        // 頒獎音樂：播放 / 淡出
+        e.preventDefault()
+        if (!e.repeat) toggleAward()
       } else if (!e.repeat && stageRef.value?.key?.(e.code)) {
         // 舞台自訂按鍵（例如選堆的數字鍵 1～9）
         e.preventDefault()
@@ -1186,6 +1213,8 @@ createApp({
       elimRoundOptions: ELIM_ROUND_OPTIONS,
       bgmList,
       bgmLabel,
+      awardPlaying,
+      toggleAward,
       bgmAudition,
       toggleBgmAudition,
       stageOf,
