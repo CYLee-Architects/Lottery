@@ -1,7 +1,7 @@
 <script setup>
 // 跑燈：所有可抽人員以暗色排列，畫面上有「剩餘名額」盞亮燈在名字間隨機跳動。
 // 按下抽獎時以安全亂數決定中獎者，亮燈逐漸減速後停在中獎者名字上。
-// 一次抽完：按一下所有亮燈一起停下；連續單抽：每按一下停下一盞燈（其他燈繼續跑）。
+// 一次抽：按一下所有亮燈一起停下；單抽：每按一下停下一盞燈（其他燈繼續跑）。
 import { ref, computed, watch, watchEffect, onMounted } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 import { shuffle, secureRandomInt } from '../lib/random.js'
@@ -111,7 +111,7 @@ async function press() {
   if (!running.length) return
   const people = ctx.decide(isAll.value ? running.length : 1)
   if (!people.length) return
-  // 連續單抽：隨機挑一盞正在跑的燈停下
+  // 單抽：隨機挑一盞正在跑的燈停下
   const chosen = isAll.value
     ? running.slice(0, people.length)
     : [running[secureRandomInt(running.length)]]

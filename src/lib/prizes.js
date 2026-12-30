@@ -21,7 +21,7 @@ for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
 }
 
 const STAGE_LABEL_TO_KEY = new Map(STAGES.map((s) => [s.label.toLowerCase(), s.key]))
-const ALL_MODE_TOKENS = new Set(['all', '一次抽完', '全部', '整批'])
+const ALL_MODE_TOKENS = new Set(['all', '一次抽', '一次抽完', '全部', '整批'])
 const TRUE_TOKENS = new Set(['是', '可', '可重複', '允許', 'true', '1', 'yes', 'y'])
 const FALSE_TOKENS = new Set(['否', '不可', '不重複', '不允許', 'false', '0', 'no', 'n'])
 

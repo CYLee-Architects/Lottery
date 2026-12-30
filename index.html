@@ -365,7 +365,7 @@
                     </td>
                     <td>
                       <span v-if="isSingleOnlyStage(p.style)" class="text-xs opacity-50 italic"
-                        >僅限連續單抽</span
+                        >僅限單抽</span
                       >
                       <div
                         v-else-if="p.count > 1"
@@ -379,7 +379,7 @@
                             value="single"
                             :disabled="isPrizeStarted(p)"
                           />
-                          連續單抽</label
+                          單抽</label
                         >
                         <label class="flex items-center gap-1 cursor-pointer hover:text-white"
                           ><input
@@ -388,7 +388,7 @@
                             value="all"
                             :disabled="isPrizeStarted(p)"
                           />
-                          一次抽完</label
+                          一次抽</label
                         >
                       </div>
                       <span v-else class="text-xs opacity-30 italic">自動單抽</span>
@@ -765,7 +765,7 @@
               </select>
               <span class="text-xs opacity-60">
                 {{ previewPrize.count }} 名 · {{ previewPrize.count > 1 ? (previewPrize.mode ===
-                'all' ? '一次抽完' : '連續單抽') : '單抽' }} · 剩 {{ Math.max(0, previewPrize.count
+                'all' ? '一次抽' : '單抽') : '單抽' }} · 剩 {{ Math.max(0, previewPrize.count
                 - previewWinners.length) }} 名
               </span>
               <div class="ml-auto flex gap-2">
@@ -1070,7 +1070,7 @@
                       <td>抽獎模式</td>
                       <td>
                         名額大於 1
-                        時可選：<b>連續單抽</b>（每按一次抽一位）或<b>一次抽完</b>（一次揭曉全部名額）。
+                        時可選：<b>單抽</b>（每按一次抽一位）或<b>一次抽</b>（一次揭曉全部名額）。
                       </td>
                     </tr>
                     <tr>
@@ -1084,7 +1084,7 @@
                     <tr>
                       <td>動畫樣式</td>
                       <td>
-                        十種抽獎動畫擇一（見「抽獎動畫一覽」）。「選堆」僅限連續單抽。選「淘汰制」時可另外設定輪數。
+                        十種抽獎動畫擇一（見「抽獎動畫一覽」）。「選堆」僅限單抽。選「淘汰制」時可另外設定輪數。
                       </td>
                     </tr>
                     <tr>
@@ -1327,9 +1327,9 @@
       window.LOTTERY_BGM = [
         {
           name: 'Mission Impossible Theme',
-          url: 'src/assets/media/BGM-Mission Impossible Theme.mp3',
+          url: 'media/BGM-Mission Impossible Theme.mp3',
         },
-        { name: 'Upbeat Drums', url: 'src/assets/media/BGM-Upbeat Drums.mp3' },
+        { name: 'Upbeat Drums', url: 'media/BGM-Upbeat Drums.mp3' },
       ]
     </script>
 

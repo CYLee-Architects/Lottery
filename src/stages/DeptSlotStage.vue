@@ -2,7 +2,7 @@
 // 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，每次揭曉一位。
 // 第一下同時轉動；第二下抽出中獎者，左邊部門轉盤先停下，
 // 接著右邊員編轉輪自動由左到右逐碼停下，最後帶出中獎者姓名。
-// 一次抽完：第一位手動停止，之後自動連續轉到抽滿。
+// 一次抽：第一位手動停止，之後自動連續轉到抽滿。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 
@@ -215,7 +215,7 @@ async function reveal() {
   await landId()
 }
 
-// 一次抽完：自動重新轉動並揭曉下一位，直到名額抽滿或名單用完
+// 一次抽：自動重新轉動並揭曉下一位，直到名額抽滿或名單用完
 async function chain() {
   const { ctx } = props
   while (ctx.remaining() > 0 && ctx.poolSize() > 0) {

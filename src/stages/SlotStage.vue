@@ -3,7 +3,7 @@
 // 每輪在 A–Z、0–9 間轉動。
 // 第一下開始轉動；第二下以安全亂數抽出中獎者，轉輪由左到右依序停在其員編上，
 // 每停一碼顯示「還有幾人符合」，全部停下後才帶出人名。
-// 一次抽完：第一位手動停止，之後自動連續轉到抽滿。
+// 一次抽：第一位手動停止，之後自動連續轉到抽滿。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 

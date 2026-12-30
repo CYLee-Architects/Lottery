@@ -1,7 +1,7 @@
 <script setup>
 // 經典跳字（名字老虎機）：每台老虎機的轉輪是人員名字。
 // 第一下所有老虎機開始轉動；第二下以安全亂數抽出中獎者，老虎機由左到右輪流減速停在中獎者名字上。
-// 連續單抽：一台老虎機，每局抽一位；一次抽完：剩餘名額有幾位就有幾台老虎機，按一下全部輪流停下。
+// 單抽：一台老虎機，每局抽一位；一次抽：剩餘名額有幾位就有幾台老虎機，按一下全部輪流停下。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps, easeOutQuad } from './kit.js'
 import { pick } from '../lib/random.js'
@@ -18,8 +18,8 @@ let stopLoop = null
 
 const isAll = computed(() => props.prize.mode === 'all' && props.prize.count > 1)
 
-// 待機畫面：一次抽完顯示本獎項全部中獎者，連續單抽顯示上一位；
-// 尚無中獎者時先排好本局的老虎機（一次抽完 = 剩餘名額台數），顯示問號
+// 待機畫面：一次抽顯示本獎項全部中獎者，單抽顯示上一位；
+// 尚無中獎者時先排好本局的老虎機（一次抽 = 剩餘名額台數），顯示問號
 const idleReels = computed(() => {
   const w = props.winners
   if (w.length) return (isAll.value ? w : [w[w.length - 1]]).map((p) => ({ person: p }))

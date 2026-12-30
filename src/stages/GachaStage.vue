@@ -1,6 +1,6 @@
 <script setup>
 // 扭蛋機：按一下扭蛋機開始搖晃，掉出一顆扭蛋並打開揭曉中獎者
-// 一次抽完：自動連續扭到抽滿（名額多時加快節奏）
+// 一次抽：自動連續扭到抽滿（名額多時加快節奏）
 import { ref, computed, watchEffect, onMounted, onBeforeUnmount } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 

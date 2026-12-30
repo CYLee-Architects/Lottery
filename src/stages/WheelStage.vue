@@ -1,7 +1,7 @@
 <script setup>
 // 幸運轉盤：第一下開始轉動，第二下抽出中獎者，轉盤減速停在中獎者格子
 // 盤面放上所有可抽人員（打亂順序、每人一格、格子大小相同），人多時字體縮小，太多時只顯示色塊
-// 一次抽完：第一位手動停止，之後自動連續轉動直到抽滿
+// 一次抽：第一位手動停止，之後自動連續轉動直到抽滿
 import { ref, computed, watch, watchEffect, onMounted } from 'vue'
 import { useStageKit, stageProps, easeOutQuad } from './kit.js'
 import { shuffle } from '../lib/random.js'
