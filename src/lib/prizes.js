@@ -9,6 +9,7 @@ const HEADER_ALIASES = {
   allowRepeat: ['允許重複中獎', '允許重複', '重複中獎', '可重複', 'allowrepeat', 'repeat'],
   style: ['動畫樣式', '樣式', '動畫', '舞台', 'style', 'stage'],
   elimRounds: ['淘汰輪數', '輪數', 'elimrounds', 'rounds'],
+  bgm: ['背景音樂', '音樂', 'bgm', 'music'],
   bgUrl: ['背景圖url', '背景圖網址', '背景圖', '背景', 'bgurl', 'bg', 'background'],
 }
 
@@ -132,7 +133,7 @@ export function parsePrizesCSV(raw) {
       errors: [
         {
           lineNo: headerRow.lineNo,
-          reason: '找不到「獎項名稱」欄位（請確認第一列為標題列，例如：獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,背景圖URL）',
+          reason: '找不到「獎項名稱」欄位（請確認第一列為標題列，例如：獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,背景圖URL,背景音樂）',
         },
       ],
     }
@@ -189,6 +190,7 @@ export function parsePrizesCSV(raw) {
       style,
       ...(elimRounds !== undefined ? { elimRounds } : {}),
       bgUrl: record.bgUrl || '',
+      bgm: record.bgm || '', // 音樂名稱或網址，匯入時再對應到清單
     })
   }
 
@@ -202,11 +204,11 @@ export function parsePrizesCSV(raw) {
 export function buildSamplePrizeCsv() {
   const rows = STAGES.map((s) => {
     const elimRounds = s.key === 'elimination' ? '3' : ''
-    return `範例-${s.label},現金500元,1,single,否,${s.key},${elimRounds},`
+    return `範例-${s.label},現金500元,1,single,否,${s.key},${elimRounds},,`
   })
   return (
     '\ufeff' +
-    ['獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,背景圖URL', ...rows].join(
+    ['獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,背景圖URL,背景音樂', ...rows].join(
       '\r\n',
     ) +
     '\r\n'

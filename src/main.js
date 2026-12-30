@@ -20,14 +20,24 @@ import {
 import { parsePrizesCSV, buildSamplePrizeCsv } from './lib/prizes.js'
 import { toImageUrl, cssImageUrl } from './lib/image-url.js'
 import { sfx, setSoundEnabled } from './lib/sound.js'
+import { loadBgmList, playBgm, stopBgm } from './lib/bgm.js'
 import { BxIcon } from './lib/icons.js'
 import { confetti, clearConfetti } from './lib/confetti.js'
-import { STAGES, DEFAULT_STAGE, stageOf, normalizeStageKey, isSingleOnlyStage } from './stages/index.js'
+import {
+  STAGES,
+  DEFAULT_STAGE,
+  stageOf,
+  normalizeStageKey,
+  isSingleOnlyStage,
+} from './stages/index.js'
 
 const STORAGE_KEY = 'lottery_app_v2026_data'
 
 // 老虎機轉輪上的員編：轉成大寫，長度不足時前面補 0
-const padSlotId = (id, len) => String(id ?? '').toUpperCase().padStart(len, '0')
+const padSlotId = (id, len) =>
+  String(id ?? '')
+    .toUpperCase()
+    .padStart(len, '0')
 
 // 使用手冊：各抽獎動畫截圖（1024×768，由 scripts/capture-manual.mjs 產生）與說明
 const MANUAL_SHOTS = import.meta.glob('./assets/manual/*.webp', { eager: true, import: 'default' })
@@ -135,6 +145,7 @@ createApp({
         count: 1,
         mode: 'single',
         bgUrl: '',
+        bgm: '', // 背景音樂網址（清單見 index.html 的 window.LOTTERY_BGM），空白 = 不播放
         allowRepeat: false,
         style: DEFAULT_STAGE,
         elimRounds: DEFAULT_ELIM_ROUNDS,
@@ -152,7 +163,7 @@ createApp({
       rawParticipants: '',
       prizes: [newPrize({ name: '壹等獎', reward: '神秘獎品' })],
       results: [],
-      config: { theme: 'red', sound: true, effects: true },
+      config: { theme: 'red', sound: true, bgm: true, effects: true },
       currentIndex: 0,
     }
 
@@ -250,6 +261,33 @@ createApp({
         (a, b) => a.lineNo - b.lineNo,
       ),
     )
+
+    // 參與人員名單展示頁：以卡片呈現所有人員（避免爭議，抽獎前公開名單）
+    const rosterOpen = ref(false)
+    const rosterQuery = ref('')
+    const rosterDept = ref('')
+    const rosterDepts = computed(() => {
+      const counts = new Map()
+      for (const p of participantsAll.value) counts.set(p.dept, (counts.get(p.dept) || 0) + 1)
+      return [...counts].map(([name, count]) => ({ name, count }))
+    })
+    const rosterFiltered = computed(() => {
+      const q = rosterQuery.value.trim().toLowerCase()
+      return participantsAll.value.filter(
+        (p) =>
+          (!rosterDept.value || p.dept === rosterDept.value) &&
+          (!q || `${p.id} ${p.dept} ${p.name}`.toLowerCase().includes(q)),
+      )
+    })
+    function openRoster() {
+      if (!participantsAll.value.length) return notify('參與人員名單是空的')
+      rosterQuery.value = ''
+      rosterDept.value = ''
+      rosterOpen.value = true
+    }
+    function closeRoster() {
+      rosterOpen.value = false
+    }
 
     // 已開始抽獎（有任何中獎紀錄）就鎖定名單，避免抽獎中途名單變動；
     // 「清空中獎名單」後才解除。名單本身格式有錯時不鎖定，讓舊資料可以修正
@@ -350,7 +388,8 @@ createApp({
     function isPrizeStarted(p) {
       return !!p && (prizeWonCount(p) > 0 || isPrizeBusy(p))
     }
-    const PRIZE_LOCKED_TIP = '此獎項已開始抽獎，已鎖定；按右側重置鍵（或抽獎畫面的「重抽」）清除此獎項紀錄後才能修改'
+    const PRIZE_LOCKED_TIP =
+      '此獎項已開始抽獎，已鎖定；按右側重置鍵（或抽獎畫面的「重抽」）清除此獎項紀錄後才能修改'
     function clampPrizeCount(p) {
       p.count = Math.max(1, prizeWonCount(p), parseInt(p.count) || 1)
     }
@@ -576,6 +615,35 @@ createApp({
       previewStageRef.value?.press()
     }
 
+    // --- 背景音樂 ---
+    // 抽獎動畫進行中（舞台忙碌）循環播放獎項指定的音樂，結束時淡出；轉盤等原本的音效照常播放。
+    // 設定頁的預覽也會播放，另可按「試聽」單獨播放。
+    const bgmList = loadBgmList()
+    const bgmAudition = ref('')
+    function bgmOf(url) {
+      return bgmList.find((b) => b.url === url) || null
+    }
+    function bgmLabel(url) {
+      return bgmOf(url)?.name || decodeURIComponent(String(url).split('/').pop())
+    }
+    function toggleBgmAudition(url) {
+      bgmAudition.value = bgmAudition.value === url ? '' : url
+    }
+    const bgmWanted = computed(() => {
+      if (state.config.bgm === false) return ''
+      if (previewPrize.value) return previewBusy.value ? previewPrize.value.bgm || '' : ''
+      if (isPresenting.value) return isBusy.value ? activePrize.value?.bgm || '' : ''
+      return bgmAudition.value
+    })
+    watch(bgmWanted, (url) => {
+      if (url) playBgm(url, bgmOf(url)?.volume ?? 0.6)
+      else stopBgm()
+    })
+    // 離開設定頁、開始抽獎或開啟預覽時結束試聽
+    watch([isPresenting, () => previewIndex.value, () => currentView.value], () => {
+      bgmAudition.value = ''
+    })
+
     // --- 鍵盤操作 ---
     // 抽獎模式中：Esc 離開
     // 抽獎模式中：空白鍵 / Enter 抽獎；PageUp / PageDown 上一個 / 下一個獎項
@@ -600,6 +668,10 @@ createApp({
       if (dialog.open) {
         if (e.code === 'Escape') closeDialog(false)
         else if (!['Enter', 'NumpadEnter', 'Space', 'Tab'].includes(e.code)) e.preventDefault()
+        return
+      }
+      if (rosterOpen.value) {
+        if (e.code === 'Escape') closeRoster()
         return
       }
       if (isTyping(e.target)) return
@@ -654,6 +726,7 @@ createApp({
     function enterPresentation() {
       if (isPresenting.value) return
       if (previewIndex.value >= 0) closePreview()
+      closeRoster()
       if (!state.prizes.length) return notify('請先新增獎項')
       if (participantErrors.value.length) {
         return notify(`參與人員名單有 ${participantErrors.value.length} 處格式錯誤，請先修正`)
@@ -1002,6 +1075,11 @@ createApp({
           const more = errors.length > 8 ? `\n…另有 ${errors.length - 8} 筆錯誤` : ''
           return alert(`匯入失敗，請修正以下內容後再試：\n\n${preview}${more}`)
         }
+        // 背景音樂欄位可填清單中的名稱（不分大小寫）或網址
+        for (const p of prizes) {
+          const key = String(p.bgm || '').toLowerCase()
+          if (key) p.bgm = bgmList.find((b) => b.name.toLowerCase() === key)?.url || p.bgm
+        }
         const normalized = normalizePrizes(prizes)
         const msg = [
           `即將匯入獎項清單「${file.name}」（共 ${normalized.length} 個獎項），取代目前的 ${state.prizes.length} 個獎項。`,
@@ -1038,7 +1116,8 @@ createApp({
         if (/^[=+\-@]/.test(t)) t = "'" + t
         return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
       }
-      let content = '\ufeff獎項編號,獎項名稱,獎品內容,員編,部門,中獎人員,狀態,抽出時間戳(Timestamp)\n'
+      let content =
+        '\ufeff獎項編號,獎項名稱,獎品內容,員編,部門,中獎人員,狀態,抽出時間戳(Timestamp)\n'
       state.results.forEach((r) => {
         const prize = state.prizes.find((p) => p.id === r.prizeId)
         content +=
@@ -1080,6 +1159,10 @@ createApp({
       hintParts,
       stages: STAGES,
       elimRoundOptions: ELIM_ROUND_OPTIONS,
+      bgmList,
+      bgmLabel,
+      bgmAudition,
+      toggleBgmAudition,
       stageOf,
       isSingleOnlyStage,
       state,
@@ -1092,6 +1175,13 @@ createApp({
       hint,
       toast,
       participantsAll,
+      rosterOpen,
+      rosterQuery,
+      rosterDept,
+      rosterDepts,
+      rosterFiltered,
+      openRoster,
+      closeRoster,
       participantErrors,
       listEl,
       listScrollTop,

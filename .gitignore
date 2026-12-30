@@ -34,3 +34,6 @@ coverage
 
 # Vitest
 __screenshots__/
+
+# 背景音樂音檔（清單見 index.html 的 window.LOTTERY_BGM）
+src/assets/media/
