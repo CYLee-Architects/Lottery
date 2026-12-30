@@ -1,4 +1,13 @@
-import { DEFAULT_STAGE, STAGES, isSingleOnlyStage, normalizeStageKey } from '../stages/index.js'
+import {
+  DEFAULT_STAGE,
+  STAGES,
+  isSingleOnlyStage,
+  normalizeStageKey,
+  isTimedStage,
+  hasReelGap,
+  AUTO_STOP,
+  REEL_GAP,
+} from '../stages/index.js'
 
 // 獎項 CSV 欄位別名（支援中英文與常見寫法，不分大小寫與空白）
 const HEADER_ALIASES = {
@@ -9,6 +18,16 @@ const HEADER_ALIASES = {
   allowRepeat: ['允許重複中獎', '允許重複', '重複中獎', '可重複', 'allowrepeat', 'repeat'],
   style: ['動畫樣式', '樣式', '動畫', '舞台', 'style', 'stage'],
   elimRounds: ['淘汰輪數', '輪數', 'elimrounds', 'rounds'],
+  autoStopSec: [
+    '轉動秒數',
+    '自動停止秒數',
+    '自動停止',
+    '動畫秒數',
+    'autostopsec',
+    'autostop',
+    'seconds',
+  ],
+  reelGapSec: ['轉輪間隔秒數', '轉輪間隔', '停止間隔', '間隔', 'reelgapsec', 'reelgap', 'gap'],
   bgm: ['背景音樂', '音樂', 'bgm', 'music'],
   bgUrl: ['背景圖url', '背景圖網址', '背景圖', '背景', 'bgurl', 'bg', 'background'],
 }
@@ -86,18 +105,24 @@ function parseCsvRows(raw) {
 }
 
 function parseStage(raw) {
-  const t = String(raw ?? '').trim().toLowerCase()
+  const t = String(raw ?? '')
+    .trim()
+    .toLowerCase()
   if (!t) return DEFAULT_STAGE
   return normalizeStageKey(STAGE_LABEL_TO_KEY.get(t) ?? t)
 }
 
 function parseMode(raw) {
-  const t = String(raw ?? '').trim().toLowerCase()
+  const t = String(raw ?? '')
+    .trim()
+    .toLowerCase()
   return ALL_MODE_TOKENS.has(t) ? 'all' : 'single'
 }
 
 function parseAllowRepeat(raw) {
-  const t = String(raw ?? '').trim().toLowerCase()
+  const t = String(raw ?? '')
+    .trim()
+    .toLowerCase()
   if (!t || FALSE_TOKENS.has(t)) return { ok: true, value: false }
   if (TRUE_TOKENS.has(t)) return { ok: true, value: true }
   return { ok: false, value: false }
@@ -133,7 +158,8 @@ export function parsePrizesCSV(raw) {
       errors: [
         {
           lineNo: headerRow.lineNo,
-          reason: '找不到「獎項名稱」欄位（請確認第一列為標題列，例如：獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,背景圖URL,背景音樂）',
+          reason:
+            '找不到「獎項名稱」欄位（請確認第一列為標題列，例如：獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,轉動秒數,轉輪間隔秒數,背景圖URL,背景音樂）',
         },
       ],
     }
@@ -166,7 +192,10 @@ export function parsePrizesCSV(raw) {
 
     const repeat = parseAllowRepeat(record.allowRepeat)
     if (!repeat.ok) {
-      errors.push({ lineNo, reason: `允許重複中獎「${record.allowRepeat}」格式不正確（請填 是/否）` })
+      errors.push({
+        lineNo,
+        reason: `允許重複中獎「${record.allowRepeat}」格式不正確（請填 是/否）`,
+      })
       continue
     }
 
@@ -180,6 +209,26 @@ export function parsePrizesCSV(raw) {
       elimRounds = r
     }
 
+    const timing = {}
+    let timingError = ''
+    for (const [field, range, label] of [
+      ['autoStopSec', AUTO_STOP, '轉動秒數'],
+      ['reelGapSec', REEL_GAP, '轉輪間隔秒數'],
+    ]) {
+      const raw = record[field]
+      if (raw === undefined || raw === '') continue
+      const n = Number(raw)
+      if (!Number.isFinite(n) || n < range.min || n > range.max) {
+        timingError = `${label}「${raw}」必須為 ${range.min} 到 ${range.max} 的數字`
+        break
+      }
+      timing[field] = n
+    }
+    if (timingError) {
+      errors.push({ lineNo, reason: timingError })
+      continue
+    }
+
     const style = parseStage(record.style)
     prizes.push({
       name,
@@ -189,6 +238,7 @@ export function parsePrizesCSV(raw) {
       allowRepeat: repeat.value,
       style,
       ...(elimRounds !== undefined ? { elimRounds } : {}),
+      ...timing,
       bgUrl: record.bgUrl || '',
       bgm: record.bgm || '', // 音樂名稱或網址，匯入時再對應到清單
     })
@@ -204,13 +254,16 @@ export function parsePrizesCSV(raw) {
 export function buildSamplePrizeCsv() {
   const rows = STAGES.map((s) => {
     const elimRounds = s.key === 'elimination' ? '3' : ''
-    return `範例-${s.label},現金500元,1,single,否,${s.key},${elimRounds},,`
+    const autoStop = isTimedStage(s.key) ? AUTO_STOP.default : ''
+    const reelGap = hasReelGap(s.key) ? REEL_GAP.default : ''
+    return `範例-${s.label},現金500元,1,single,否,${s.key},${elimRounds},${autoStop},${reelGap},,`
   })
   return (
     '\ufeff' +
-    ['獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,背景圖URL,背景音樂', ...rows].join(
-      '\r\n',
-    ) +
+    [
+      '獎項名稱,獎品內容,數量,抽獎模式,允許重複中獎,動畫樣式,淘汰輪數,轉動秒數,轉輪間隔秒數,背景圖URL,背景音樂',
+      ...rows,
+    ].join('\r\n') +
     '\r\n'
   )
 }

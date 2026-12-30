@@ -327,6 +327,7 @@
                     <th class="pb-3 w-64">抽獎模式 (多人時)</th>
                     <th class="pb-3 w-32 text-center">允許重複中獎</th>
                     <th class="pb-3 w-56">動畫樣式</th>
+                    <th class="pb-3 w-44">動畫時間</th>
                     <th class="pb-3 w-56">背景音樂</th>
                     <th class="pb-3">背景圖 URL</th>
                     <th class="pb-3 w-28"></th>
@@ -437,6 +438,46 @@
                       >
                         <bx-icon name="bx-show" class="mr-1"></bx-icon>預覽
                       </button>
+                    </td>
+                    <td class="pr-4 whitespace-nowrap text-xs">
+                      <template v-if="isTimedStage(p.style)">
+                        <label
+                          class="inline-flex items-center gap-1"
+                          title="按一下開始轉動，經過幾秒自動停止；0 = 需再按一下停止。大獎可拉長營造氣氛"
+                        >
+                          轉
+                          <input
+                            type="number"
+                            :min="AUTO_STOP.min"
+                            :max="AUTO_STOP.max"
+                            :step="AUTO_STOP.step"
+                            v-model.number="p.autoStopSec"
+                            @change="fixPrizeTiming(p)"
+                            aria-label="轉動秒數"
+                            class="field field-sm w-14 text-center"
+                          />
+                          秒
+                        </label>
+                        <label
+                          v-if="hasReelGap(p.style)"
+                          class="inline-flex items-center gap-1 ml-2"
+                          title="各轉輪（經典跳字為各台老虎機）依序停下的間隔秒數"
+                        >
+                          間隔
+                          <input
+                            type="number"
+                            :min="REEL_GAP.min"
+                            :max="REEL_GAP.max"
+                            :step="REEL_GAP.step"
+                            v-model.number="p.reelGapSec"
+                            @change="fixPrizeTiming(p)"
+                            aria-label="轉輪停止間隔秒數"
+                            class="field field-sm w-14 text-center"
+                          />
+                          秒
+                        </label>
+                      </template>
+                      <span v-else class="opacity-30">—</span>
                     </td>
                     <td class="pr-4 whitespace-nowrap">
                       <select
@@ -763,10 +804,45 @@
                   {{ n === 1 ? '1 輪（直接揭曉）' : n + ' 輪' }}
                 </option>
               </select>
+              <template v-if="isTimedStage(previewPrize.style)">
+                <label
+                  class="inline-flex items-center gap-1 text-sm"
+                  title="轉動幾秒後自動停止，0 = 再按一下停止（會同步更新獎項設定）"
+                >
+                  轉
+                  <input
+                    type="number"
+                    :min="AUTO_STOP.min"
+                    :max="AUTO_STOP.max"
+                    :step="AUTO_STOP.step"
+                    v-model.number="previewPrize.autoStopSec"
+                    @change="fixPrizeTiming(previewPrize)"
+                    class="w-14 bg-black/40 border border-white/20 rounded-lg px-2 py-1 outline-none text-center"
+                  />
+                  秒
+                </label>
+                <label
+                  v-if="hasReelGap(previewPrize.style)"
+                  class="inline-flex items-center gap-1 text-sm"
+                  title="各轉輪依序停下的間隔秒數（會同步更新獎項設定）"
+                >
+                  間隔
+                  <input
+                    type="number"
+                    :min="REEL_GAP.min"
+                    :max="REEL_GAP.max"
+                    :step="REEL_GAP.step"
+                    v-model.number="previewPrize.reelGapSec"
+                    @change="fixPrizeTiming(previewPrize)"
+                    class="w-14 bg-black/40 border border-white/20 rounded-lg px-2 py-1 outline-none text-center"
+                  />
+                  秒
+                </label>
+              </template>
               <span class="text-xs opacity-60">
                 {{ previewPrize.count }} 名 · {{ previewPrize.count > 1 ? (previewPrize.mode ===
-                'all' ? '一次抽' : '單抽') : '單抽' }} · 剩 {{ Math.max(0, previewPrize.count
-                - previewWinners.length) }} 名
+                'all' ? '一次抽' : '單抽') : '單抽' }} · 剩 {{ Math.max(0, previewPrize.count -
+                previewWinners.length) }} 名
               </span>
               <div class="ml-auto flex gap-2">
                 <button
@@ -1088,6 +1164,19 @@
                       </td>
                     </tr>
                     <tr>
+                      <td>動畫時間</td>
+                      <td>
+                        經典跳字、老虎機、部門老虎機、幸運轉盤可設定：<br />
+                        <b>轉 N 秒</b>：按一下即開始轉動，經過 N 秒自動停止（預設 3
+                        秒），轉動中再按不會提前停下；越大的獎可拉長時間營造氣氛。設為 0
+                        則恢復「按一下轉動、再按一下停止」。<br />
+                        <b>間隔 N 秒</b
+                        >（老虎機、部門老虎機、經典跳字）：各碼轉輪（經典跳字為各台老虎機）依序停下的間隔（預設
+                        0.5 秒）；經典跳字台數多時會自動縮短。<br />
+                        中獎者在<b>按下開始的當下</b>就已決定，動畫停下才揭曉；動畫時間長短不影響結果。也可在預覽視窗直接調整試看。
+                      </td>
+                    </tr>
+                    <tr>
                       <td>預覽</td>
                       <td>
                         以該獎項的設定模擬抽獎，可在預覽中切換樣式比較；結果不會寫入中獎紀錄。
@@ -1276,7 +1365,7 @@
                 <ul>
                   <li>
                     <b>公平性</b
-                    >：中獎者在按下按鍵當下以密碼學安全亂數，從當時可抽的名單中均勻抽出；動畫只負責呈現結果，不影響誰中獎。
+                    >：中獎者在按下開始的當下以密碼學安全亂數，從當時可抽的名單中均勻抽出；動畫只負責呈現結果，不影響誰中獎。
                   </li>
                   <li>
                     <b>資料保存</b

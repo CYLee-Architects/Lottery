@@ -1,9 +1,10 @@
 <script setup>
 // 老虎機（員編轉輪）：一次抽一位。轉輪數 = 名單中最長的員編字數，較短的員編前面補 0；
 // 每輪在 A–Z、0–9 間轉動。
-// 第一下開始轉動；第二下以安全亂數抽出中獎者，轉輪由左到右依序停在其員編上，
+// 按一下開始轉動（中獎者在此時以安全亂數決定），經過設定秒數自動停止（設為 0 時再按一下停止）；
+// 轉輪由左到右依設定間隔依序停在其員編上，
 // 每停一碼顯示「還有幾人符合」，全部停下後才帶出人名。
-// 一次抽：第一位手動停止，之後自動連續轉到抽滿。
+// 一次抽：第一位停下後，自動連續轉到抽滿。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 
@@ -20,6 +21,7 @@ const reels = ref([]) // { pos, state: 'spin' | 'stop' | 'lock', speed }
 const matchInfo = ref(null) // { prefix, rest, count }
 const revealed = ref(null) // { id, name }
 let stopLoop = null
+let pending = null // 按下開始時就決定的中獎者，停止時才揭曉
 
 const isAll = computed(() => props.prize.mode === 'all' && props.prize.count > 1)
 const lastWinner = computed(() => props.winners[props.winners.length - 1] || null)
@@ -36,7 +38,9 @@ const shownPerson = computed(
 watchEffect(() => {
   props.ctx.setHint(
     phase.value === 'spinning'
-      ? '按 [空白鍵] 停止'
+      ? props.ctx.autoStopMs()
+        ? '轉動中，即將自動停止…'
+        : '按 [空白鍵] 停止'
       : phase.value === 'idle'
         ? '按 [空白鍵] 開始轉動'
         : '轉輪依序停止中…',
@@ -53,6 +57,8 @@ const offsetOf = (r) => -((r.pos - Math.floor(r.pos)) * 25)
 function spin() {
   revealed.value = null
   matchInfo.value = null
+  // 中獎者在按下開始（一次抽為每次自動轉動開始）的當下以安全亂數決定，動畫停下才揭曉
+  pending = props.ctx.decide(1)[0]
   reels.value = Array.from({ length: idLength.value }, () => ({
     pos: Math.random() * CHARS.length,
     state: 'spin',
@@ -74,36 +80,42 @@ function spin() {
 
 async function land() {
   const { ctx } = props
-  const [winner] = ctx.decide(1)
+  const winner = pending
   const id = ctx.slotId(winner.id)
-  for (let j = 0; j < reels.value.length; j++) {
-    const r = reels.value[j]
-    const target = Math.max(0, CHARS.indexOf(id[j]))
-    const p0 = r.pos
-    let landing = Math.ceil(p0) + 8
-    landing += (((target - landing) % CHARS.length) + CHARS.length) % CHARS.length
-    const dist = landing - p0
-    r.state = 'stop'
-    let last = -1
-    await kit.animate(STOP_MS, (t) => {
-      r.pos = p0 + dist * easeOutCubic(t)
-      const idx = Math.floor(r.pos)
-      if (idx !== last) {
-        last = idx
-        ctx.sfx.tick()
+  // 轉輪由左到右依設定間隔開始減速；減速時間相同，所以停下的順序也是由左到右
+  const gap = ctx.reelGapMs()
+  await Promise.all(
+    reels.value.map(async (r, j) => {
+      await kit.sleep(j * gap)
+      const target = Math.max(0, CHARS.indexOf(id[j]))
+      const p0 = r.pos
+      let landing = Math.ceil(p0) + 8
+      landing += (((target - landing) % CHARS.length) + CHARS.length) % CHARS.length
+      const dist = landing - p0
+      r.state = 'stop'
+      let last = -1
+      await kit.animate(STOP_MS, (t) => {
+        r.pos = p0 + dist * easeOutCubic(t)
+        const idx = Math.floor(r.pos)
+        if (idx !== last) {
+          last = idx
+          ctx.sfx.tick()
+        }
+      })
+      r.pos = landing
+      r.state = 'lock'
+      ctx.sfx.hit()
+      const prefix = id.slice(0, j + 1)
+      if ((matchInfo.value?.prefix.length || 0) < prefix.length) {
+        matchInfo.value = {
+          prefix,
+          rest: id.length - prefix.length,
+          count: props.pool.filter((p) => ctx.slotId(p.id).startsWith(prefix)).length,
+        }
       }
-    })
-    r.pos = landing
-    r.state = 'lock'
-    ctx.sfx.hit()
-    const prefix = id.slice(0, j + 1)
-    matchInfo.value = {
-      prefix,
-      rest: id.length - prefix.length,
-      count: props.pool.filter((p) => ctx.slotId(p.id).startsWith(prefix)).length,
-    }
-    await kit.sleep(j === reels.value.length - 1 ? 500 : 350)
-  }
+    }),
+  )
+  await kit.sleep(500)
   stopLoop?.()
   revealed.value = winner
   ctx.commit([winner], { big: props.prize.count === 1 })
@@ -127,13 +139,24 @@ async function press() {
     phase.value = 'spinning'
     ctx.setBusy(true)
     spin()
-  } else if (phase.value === 'spinning') {
-    phase.value = 'stopping'
-    await land()
-    if (isAll.value) await chain()
-    phase.value = 'idle'
-    ctx.setBusy(false)
+    // 設定了自動停止：轉動指定秒數後自動停下，轉動中再按不會提前停止
+    const ms = ctx.autoStopMs()
+    if (ms > 0) {
+      await kit.sleep(ms)
+      if (phase.value === 'spinning') await stop()
+    }
+  } else if (phase.value === 'spinning' && !ctx.autoStopMs()) {
+    await stop()
   }
+}
+
+async function stop() {
+  const { ctx } = props
+  phase.value = 'stopping'
+  await land()
+  if (isAll.value) await chain()
+  phase.value = 'idle'
+  ctx.setBusy(false)
 }
 
 defineExpose({ press })

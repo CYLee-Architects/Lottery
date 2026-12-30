@@ -1,7 +1,8 @@
 <script setup>
-// 幸運轉盤：第一下開始轉動，第二下抽出中獎者，轉盤減速停在中獎者格子
+// 幸運轉盤：按一下開始轉動，經過設定秒數自動停止（設為 0 時再按一下停止）；
+// 中獎者在按下開始時就以安全亂數決定，停止時轉盤減速停在中獎者格子
 // 盤面放上所有可抽人員（打亂順序、每人一格、格子大小相同），人多時字體縮小，太多時只顯示色塊
-// 一次抽：第一位手動停止，之後自動連續轉動直到抽滿
+// 一次抽：第一位停下後，自動連續轉動直到抽滿
 import { ref, computed, watch, watchEffect, onMounted } from 'vue'
 import { useStageKit, stageProps, easeOutQuad } from './kit.js'
 import { shuffle } from '../lib/random.js'
@@ -24,6 +25,7 @@ const result = ref(null) // { id, name }
 // 轉盤轉動中（含減速、連抽的下一輪）：不顯示任何中獎者，停下後才揭曉
 const turning = ref(false)
 let stopLoop = null
+let pending = null // 按下開始時就決定的中獎者，停止時才揭曉
 
 const angle = computed(() => 360 / Math.max(1, sectors.value.length))
 // 字體依外緣格寬縮放，上限 13
@@ -44,7 +46,9 @@ const shownResult = computed(() => result.value || props.winners[props.winners.l
 watchEffect(() => {
   props.ctx.setHint(
     phase.value === 'spinning'
-      ? '按 [空白鍵] 停止'
+      ? props.ctx.autoStopMs()
+        ? '轉動中，即將自動停止…'
+        : '按 [空白鍵] 停止'
       : phase.value === 'idle'
         ? '按 [空白鍵] 轉動轉盤'
         : '揭曉中…',
@@ -93,6 +97,8 @@ function tickIfCrossed() {
 
 function spin() {
   refill()
+  // 中獎者在按下開始（一次抽為每次自動轉動開始）的當下以安全亂數決定，動畫停下才揭曉
+  pending = props.ctx.decide(1)[0]
   result.value = null
   turning.value = true
   stopLoop = kit.loop((dt) => {
@@ -104,7 +110,7 @@ function spin() {
 async function land() {
   const { ctx } = props
   stopLoop?.()
-  const [winner] = ctx.decide(1)
+  const winner = pending
   const a = angle.value
   // 盤面就是完整的可抽名單，中獎者一定在盤面上
   const k = sectors.value.findIndex((s) => s.id === winner.id)
@@ -141,13 +147,24 @@ async function press() {
     phase.value = 'spinning'
     ctx.setBusy(true)
     spin()
-  } else if (phase.value === 'spinning') {
-    phase.value = 'stopping'
-    await land()
-    if (isAll.value) await chain()
-    phase.value = 'idle'
-    ctx.setBusy(false)
+    // 設定了自動停止：轉動指定秒數後自動停下，轉動中再按不會提前停止
+    const ms = ctx.autoStopMs()
+    if (ms > 0) {
+      await kit.sleep(ms)
+      if (phase.value === 'spinning') await stop()
+    }
+  } else if (phase.value === 'spinning' && !ctx.autoStopMs()) {
+    await stop()
   }
+}
+
+async function stop() {
+  const { ctx } = props
+  phase.value = 'stopping'
+  await land()
+  if (isAll.value) await chain()
+  phase.value = 'idle'
+  ctx.setBusy(false)
 }
 
 defineExpose({ press })

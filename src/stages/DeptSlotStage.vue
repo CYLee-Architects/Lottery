@@ -1,8 +1,9 @@
 <script setup>
 // 部門老虎機（雙轉盤）：左右並排「部門轉盤」與「員編轉輪」，每次揭曉一位。
-// 第一下同時轉動；第二下抽出中獎者，左邊部門轉盤先停下，
-// 接著右邊員編轉輪自動由左到右逐碼停下，最後帶出中獎者姓名。
-// 一次抽：第一位手動停止，之後自動連續轉到抽滿。
+// 按一下同時轉動（中獎者在此時以安全亂數決定），經過設定秒數自動停止（設為 0 時再按一下停止）；
+// 停止時左邊部門轉盤先停下，
+// 接著右邊員編轉輪依設定間隔由左到右逐碼停下，最後帶出中獎者姓名。
+// 一次抽：第一位停下後，自動連續轉到抽滿。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps } from './kit.js'
 
@@ -14,7 +15,6 @@ const CHAR_SPEED = 14 // 員編轉輪每秒經過的字元數
 const DEPT_SPEED = 10 // 部門轉盤每秒經過的部門數
 const DEPT_STOP_MS = 1400
 const ID_STOP_MS = 1300
-const DEPT_HOLD_MS = 700 // 部門鎖定後、員編開始停下前的停頓
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
 
 // idle | spinning | dept-stopping | dept-locked | id-stopping | chaining
@@ -46,7 +46,7 @@ const deptMatchCount = computed(() =>
 watchEffect(() => {
   const map = {
     idle: '按 [空白鍵] 開始轉動',
-    spinning: '按 [空白鍵] 揭曉部門與得主',
+    spinning: props.ctx.autoStopMs() ? '轉動中，即將自動停止…' : '按 [空白鍵] 揭曉部門與得主',
     'dept-stopping': '部門鎖定中…',
     'dept-locked': '部門已鎖定，接著揭曉員編…',
     'id-stopping': '員編轉輪停止中…',
@@ -79,7 +79,8 @@ function buildDeptList() {
 function spin() {
   revealed.value = null
   matchInfo.value = null
-  pendingWinner.value = null
+  // 中獎者在按下開始（一次抽為每次自動轉動開始）的當下以安全亂數決定，動畫停下才揭曉
+  pendingWinner.value = props.ctx.decide(1)[0]
   lockedDept.value = ''
 
   deptList.value = buildDeptList()
@@ -119,8 +120,7 @@ function spin() {
 
 async function landDept() {
   const { ctx } = props
-  const [winner] = ctx.decide(1)
-  pendingWinner.value = winner
+  const winner = pendingWinner.value
 
   const targetDept = winner.dept || '—'
   if (!deptList.value.includes(targetDept)) {
@@ -153,37 +153,43 @@ async function landId() {
   const { ctx } = props
   const winner = pendingWinner.value
   const id = ctx.slotId(winner.id)
-  for (let j = 0; j < reels.value.length; j++) {
-    const r = reels.value[j]
-    const target = Math.max(0, CHARS.indexOf(id[j]))
-    const p0 = r.pos
-    let landing = Math.ceil(p0) + 8
-    landing += (((target - landing) % CHARS.length) + CHARS.length) % CHARS.length
-    const dist = landing - p0
-    r.state = 'stop'
-    let last = -1
-    await kit.animate(ID_STOP_MS, (t) => {
-      r.pos = p0 + dist * easeOutCubic(t)
-      const idx = Math.floor(r.pos)
-      if (idx !== last) {
-        last = idx
-        ctx.sfx.tick()
+  // 轉輪由左到右依設定間隔開始減速；減速時間相同，所以停下的順序也是由左到右
+  const gap = ctx.reelGapMs()
+  await Promise.all(
+    reels.value.map(async (r, j) => {
+      await kit.sleep(j * gap)
+      const target = Math.max(0, CHARS.indexOf(id[j]))
+      const p0 = r.pos
+      let landing = Math.ceil(p0) + 8
+      landing += (((target - landing) % CHARS.length) + CHARS.length) % CHARS.length
+      const dist = landing - p0
+      r.state = 'stop'
+      let last = -1
+      await kit.animate(ID_STOP_MS, (t) => {
+        r.pos = p0 + dist * easeOutCubic(t)
+        const idx = Math.floor(r.pos)
+        if (idx !== last) {
+          last = idx
+          ctx.sfx.tick()
+        }
+      })
+      r.pos = landing
+      r.state = 'lock'
+      ctx.sfx.hit()
+      const prefix = id.slice(0, j + 1)
+      if ((matchInfo.value?.prefix.length || 0) < prefix.length) {
+        matchInfo.value = {
+          dept: winner.dept,
+          prefix,
+          rest: id.length - prefix.length,
+          count: props.pool.filter(
+            (p) => p.dept === winner.dept && ctx.slotId(p.id).startsWith(prefix),
+          ).length,
+        }
       }
-    })
-    r.pos = landing
-    r.state = 'lock'
-    ctx.sfx.hit()
-    const prefix = id.slice(0, j + 1)
-    matchInfo.value = {
-      dept: winner.dept,
-      prefix,
-      rest: id.length - prefix.length,
-      count: props.pool.filter(
-        (p) => p.dept === winner.dept && ctx.slotId(p.id).startsWith(prefix),
-      ).length,
-    }
-    await kit.sleep(j === reels.value.length - 1 ? 500 : 350)
-  }
+    }),
+  )
+  await kit.sleep(500)
   stopLoop?.()
   stopLoop = null
   revealed.value = winner
@@ -197,12 +203,23 @@ async function press() {
     phase.value = 'spinning'
     ctx.setBusy(true)
     spin()
-  } else if (phase.value === 'spinning') {
-    await reveal()
-    if (isAll.value) await chain()
-    phase.value = 'idle'
-    ctx.setBusy(false)
+    // 設定了自動停止：轉動指定秒數後自動停下，轉動中再按不會提前停止
+    const ms = ctx.autoStopMs()
+    if (ms > 0) {
+      await kit.sleep(ms)
+      if (phase.value === 'spinning') await stop()
+    }
+  } else if (phase.value === 'spinning' && !ctx.autoStopMs()) {
+    await stop()
   }
+}
+
+async function stop() {
+  const { ctx } = props
+  await reveal()
+  if (isAll.value) await chain()
+  phase.value = 'idle'
+  ctx.setBusy(false)
 }
 
 // 揭曉一位：部門轉盤先停下，停頓後員編轉輪逐碼停下
@@ -210,7 +227,7 @@ async function reveal() {
   phase.value = 'dept-stopping'
   await landDept()
   phase.value = 'dept-locked'
-  await kit.sleep(DEPT_HOLD_MS)
+  await kit.sleep(props.ctx.reelGapMs())
   phase.value = 'id-stopping'
   await landId()
 }
@@ -237,10 +254,7 @@ defineExpose({ press })
       <div class="wheel-group">
         <div class="wheel-label">部門</div>
         <div class="reels">
-          <div
-            v-if="phase !== 'idle'"
-            :class="['reel dept-reel', deptReel.state]"
-          >
+          <div v-if="phase !== 'idle'" :class="['reel dept-reel', deptReel.state]">
             <div class="strip" :style="{ transform: `translateY(${offsetOf(deptReel)}%)` }">
               <div
                 v-for="(d, j) in deptRowsOf(deptReel)"
@@ -251,10 +265,7 @@ defineExpose({ press })
               </div>
             </div>
           </div>
-          <div
-            v-else
-            :class="['reel dept-reel', lastWinner || revealed ? 'lock' : '']"
-          >
+          <div v-else :class="['reel dept-reel', lastWinner || revealed ? 'lock' : '']">
             <div class="strip">
               <div class="ch dept-ch">&nbsp;</div>
               <div :class="['ch dept-ch mid', idleDept === '?' ? 'q' : '']">{{ idleDept }}</div>
@@ -299,12 +310,14 @@ defineExpose({ press })
     <div class="info">
       <div v-if="shownPerson" :key="shownPerson.id" class="name">{{ shownPerson.name }}</div>
       <div v-else-if="matchInfo" class="match">
-        目前【<b>{{ matchInfo.dept }}</b>】符合
+        目前【<b>{{ matchInfo.dept }}</b
+        >】符合
         <b class="mono">{{ matchInfo.prefix }}{{ ' _'.repeat(matchInfo.rest) }}</b>
         的還有 <b>{{ matchInfo.count }}</b> 人
       </div>
       <div v-else-if="lockedDept" class="match">
-        中獎部門：<b>{{ lockedDept }}</b>（共 <b>{{ deptMatchCount }}</b> 人）
+        中獎部門：<b>{{ lockedDept }}</b
+        >（共 <b>{{ deptMatchCount }}</b> 人）
       </div>
       <div v-else-if="phase === 'dept-stopping'" class="match">正在鎖定中獎部門…</div>
       <div v-else-if="phase === 'spinning'" class="match">部門與員編轉動中…</div>

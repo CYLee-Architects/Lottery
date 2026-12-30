@@ -29,6 +29,11 @@ import {
   stageOf,
   normalizeStageKey,
   isSingleOnlyStage,
+  isTimedStage,
+  hasReelGap,
+  clampSeconds,
+  AUTO_STOP,
+  REEL_GAP,
 } from './stages/index.js'
 
 const STORAGE_KEY = 'lottery_app_v2026_data'
@@ -43,12 +48,12 @@ const padSlotId = (id, len) =>
 const MANUAL_SHOTS = import.meta.glob('./assets/manual/*.webp', { eager: true, import: 'default' })
 const MANUAL_STAGE_NOTES = {
   classic:
-    '名字老虎機。第一下開始轉動，第二下停在中獎者名字上。單抽為一台老虎機、每局抽一位；一次抽時剩餘名額有幾位就排出幾台，按一下由左到右輪流停下。',
-  slot: '員編轉輪，轉輪數 = 員編長度。第一下轉動，第二下由左到右逐碼停下（每停一碼顯示還有幾人符合），全部停下才帶出人名。一次抽時自動連續轉到抽滿。',
+    '名字老虎機。按一下開始轉動，經過獎項設定的秒數自動停在中獎者名字上。單抽為一台老虎機、每局抽一位；一次抽時剩餘名額有幾位就排出幾台，依獎項設定的間隔由左到右輪流停下。',
+  slot: '員編轉輪，轉輪數 = 員編長度。按一下轉動，經過獎項設定的秒數自動依獎項設定的間隔由左到右逐碼停下（每停一碼顯示還有幾人符合），全部停下才帶出人名。一次抽時自動連續轉到抽滿。',
   'dept-slot':
-    '左右並排「部門轉盤」與「員編轉輪」。第一下同時轉動；第二下先鎖定左邊的中獎部門，接著右邊員編轉輪自動由左到右逐碼停下，最後帶出人名。一次抽時自動連續轉到抽滿。',
+    '左右並排「部門轉盤」與「員編轉輪」。按一下同時轉動；經過獎項設定的秒數先鎖定左邊的中獎部門，接著右邊員編轉輪依獎項設定的間隔由左到右逐碼停下，最後帶出人名。一次抽時自動連續轉到抽滿。',
   wheel:
-    '第一下轉動，第二下減速停止。盤面放上所有可抽人員（每人一格、大小相同）；人數多時字體縮小，多到看不清時只顯示色塊，中獎者另以大字揭曉。一次抽時自動連續轉到抽滿。',
+    '按一下轉動，經過獎項設定的秒數自動減速停止。盤面放上所有可抽人員（每人一格、大小相同）；人數多時字體縮小，多到看不清時只顯示色塊，中獎者另以大字揭曉。一次抽時自動連續轉到抽滿。',
   pile: '蓋牌洗牌後分成 3～5 堆，由來賓點選牌堆（或按數字鍵、空白鍵隨機）留下一堆，重複分堆直到剩少量牌，再一張張攤開挑選。約 3 輪選出，每局抽一位。',
   elimination:
     '適合一次抽多人。第一下列出所有可抽人員，之後每按一下淘汰一批，上方顯示每輪目標人數，剩「名額 + 2」人時再按一下揭曉。輪數可在獎項設定 1～6 輪（含揭曉）。',
@@ -149,8 +154,13 @@ createApp({
         allowRepeat: false,
         style: DEFAULT_STAGE,
         elimRounds: DEFAULT_ELIM_ROUNDS,
+        // 動畫時間：轉動幾秒後自動停止（0 = 手動再按一下停止）、各轉輪依序停下的間隔秒數
+        autoStopSec: AUTO_STOP.default,
+        reelGapSec: REEL_GAP.default,
         ...fields,
       }
+      p.autoStopSec = clampSeconds(p.autoStopSec, AUTO_STOP)
+      p.reelGapSec = clampSeconds(p.reelGapSec, REEL_GAP)
       const r = parseInt(p.elimRounds)
       p.elimRounds = ELIM_ROUND_OPTIONS.includes(r) ? r : DEFAULT_ELIM_ROUNDS
       if (isSingleOnlyStage(p.style)) p.mode = 'single'
@@ -163,7 +173,12 @@ createApp({
       rawParticipants: '',
       prizes: [newPrize({ name: '壹等獎', reward: '神秘獎品' })],
       results: [],
-      config: { theme: 'red', sound: true, bgm: true, effects: true },
+      config: {
+        theme: 'red',
+        sound: true,
+        bgm: true,
+        effects: true,
+      },
       currentIndex: 0,
     }
 
@@ -493,6 +508,10 @@ createApp({
         },
         setBusy: onBusy,
         setHint: onHint,
+        // 依獎項設定：按一下開始轉動後，經過幾毫秒自動停止（0 = 手動再按一下停止）
+        autoStopMs: () => clampSeconds(prize()?.autoStopSec, AUTO_STOP) * 1000,
+        // 依獎項設定：多個轉輪 / 老虎機依序停下的間隔毫秒
+        reelGapMs: () => clampSeconds(prize()?.reelGapSec, REEL_GAP) * 1000,
         // 老虎機轉輪數，以及補 0 後的轉輪員編（大寫）
         idLength,
         slotId: (id) => padSlotId(id, idLength()),
@@ -764,7 +783,7 @@ createApp({
     }
     // 離開抽獎模式時抽獎畫面只是隱藏（各獎項的結果畫面保留，重新進入仍在）；
     // 抽到一半離開時不中止回合：舞台保留原狀（例如已發好的牌、淘汰到一半），重新進入可接續；
-    // 離開時仍在播放的動畫會在背景播完並照常記錄（中獎者在按鍵當下已決定，不能藉離開重抽），只是不播音效與彩帶
+    // 離開時仍在播放的動畫會在背景播完並照常記錄（中獎者在按下開始的當下已決定，不能藉離開重抽），只是不播音效與彩帶
     watch(isPresenting, (on) => {
       if (!on && dialog.open) closeDialog(false)
       toast.value = ''
@@ -1097,6 +1116,12 @@ createApp({
       reader.readAsText(file)
     }
 
+    // 動畫時間輸入框離開時整理數值（空白回到預設、超出範圍拉回）
+    function fixPrizeTiming(p) {
+      p.autoStopSec = clampSeconds(p.autoStopSec, AUTO_STOP)
+      p.reelGapSec = clampSeconds(p.reelGapSec, REEL_GAP)
+    }
+
     function addPrize() {
       state.prizes.push(newPrize())
       // 新增後直接選取新獎項的名稱，方便馬上輸入
@@ -1165,6 +1190,11 @@ createApp({
       toggleBgmAudition,
       stageOf,
       isSingleOnlyStage,
+      isTimedStage,
+      hasReelGap,
+      fixPrizeTiming,
+      AUTO_STOP,
+      REEL_GAP,
       state,
       isBusy,
       prizeDone,

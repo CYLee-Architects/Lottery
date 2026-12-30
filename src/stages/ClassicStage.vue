@@ -1,6 +1,7 @@
 <script setup>
 // 經典跳字（名字老虎機）：每台老虎機的轉輪是人員名字。
-// 第一下所有老虎機開始轉動；第二下以安全亂數抽出中獎者，老虎機由左到右輪流減速停在中獎者名字上。
+// 按一下所有老虎機開始轉動，經過設定秒數自動停止（設為 0 時再按一下停止）；
+// 中獎者在按下開始的當下以安全亂數決定；停止時老虎機由左到右依設定間隔輪流減速停在中獎者名字上。
 // 單抽：一台老虎機，每局抽一位；一次抽：剩餘名額有幾位就有幾台老虎機，按一下全部輪流停下。
 import { ref, computed, watchEffect } from 'vue'
 import { useStageKit, stageProps, easeOutQuad } from './kit.js'
@@ -15,6 +16,7 @@ const STRIP_LEN = 24
 const phase = ref('idle') // idle | spinning | stopping
 const reels = ref([]) // { strip: [{id,name}], pos, state: 'spin' | 'stop' | 'lock', speed }
 let stopLoop = null
+let pending = [] // 按下開始時就決定的中獎者，停止時才揭曉
 
 const isAll = computed(() => props.prize.mode === 'all' && props.prize.count > 1)
 
@@ -50,9 +52,11 @@ const gridStyle = computed(() => ({
 watchEffect(() => {
   props.ctx.setHint(
     phase.value === 'spinning'
-      ? isAll.value
-        ? '按 [空白鍵] 停止，老虎機將輪流停下'
-        : '按 [空白鍵] 停止'
+      ? props.ctx.autoStopMs()
+        ? '轉動中，即將自動停止…'
+        : isAll.value
+          ? '按 [空白鍵] 停止，老虎機將輪流停下'
+          : '按 [空白鍵] 停止'
       : phase.value === 'stopping'
         ? '揭曉中…'
         : '按 [空白鍵] 開始轉動',
@@ -72,8 +76,9 @@ function makeStrip() {
 
 function spin() {
   const { ctx } = props
-  const n = ctx.roundSize()
-  reels.value = Array.from({ length: n }, () => ({
+  // 中獎者在按下開始的當下以安全亂數決定，動畫停下才揭曉
+  pending = ctx.decide(ctx.roundSize())
+  reels.value = Array.from({ length: pending.length }, () => ({
     strip: makeStrip(),
     pos: Math.random() * STRIP_LEN,
     state: 'spin',
@@ -110,10 +115,9 @@ async function landOne(r, person) {
 
 async function land() {
   const { ctx } = props
-  const people = ctx.decide(reels.value.length)
-  reels.value = reels.value.slice(0, people.length)
-  // 輪流停下：台數越多間隔越短，整體控制在數秒內
-  const gap = Math.max(120, Math.min(600, 3000 / Math.max(1, people.length)))
+  const people = pending
+  // 輪流停下：間隔依獎項設定；台數多時自動縮短，整體控制在數秒內
+  const gap = Math.min(ctx.reelGapMs(), 6000 / Math.max(1, people.length))
   await Promise.all(
     reels.value.map(async (r, i) => {
       await kit.sleep(i * gap)
@@ -133,12 +137,23 @@ async function press() {
     phase.value = 'spinning'
     ctx.setBusy(true)
     spin()
-  } else if (phase.value === 'spinning') {
-    phase.value = 'stopping'
-    await land()
-    phase.value = 'idle'
-    ctx.setBusy(false)
+    // 設定了自動停止：轉動指定秒數後自動停下，轉動中再按不會提前停止
+    const ms = ctx.autoStopMs()
+    if (ms > 0) {
+      await kit.sleep(ms)
+      if (phase.value === 'spinning') await stop()
+    }
+  } else if (phase.value === 'spinning' && !ctx.autoStopMs()) {
+    await stop()
   }
+}
+
+async function stop() {
+  const { ctx } = props
+  phase.value = 'stopping'
+  await land()
+  phase.value = 'idle'
+  ctx.setBusy(false)
 }
 
 defineExpose({ press })
@@ -152,7 +167,8 @@ defineExpose({ press })
           <div class="window">
             <div class="strip" :style="{ transform: `translateY(${offsetOf(r)}%)` }">
               <div v-for="(p, j) in rowsOf(r)" :key="j" :class="['row', j === 1 ? 'mid' : '']">
-                <span v-if="p.dept" class="rdept">{{ p.dept }}</span>{{ p.name }}
+                <span v-if="p.dept" class="rdept">{{ p.dept }}</span
+                >{{ p.name }}
               </div>
             </div>
           </div>
